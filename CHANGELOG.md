@@ -1,0 +1,9 @@
+# Changelog
+
+## 2026-11-28 · 0.1.0
+
+- Implemented the initial Material 3 hotspot launcher, with Shizuku-backed control, system state and SSID, and a persisted four-hour auto-off timer.
+- Added duration presets, a custom time up to 24 hours, and a system hotspot settings fallback.
+- Added English, Traditional Chinese, Simplified Chinese and Japanese, theme and language settings, and an About page.
+- Used the supplied teal-to-blue icon for the app and added a monochrome themed icon.
+- Added translation verification, timer unit tests, Android lint, and GitHub Releases for signed APKs and manually built AABs. The workflow uses GitHub-hosted runners because this repository has no assigned self-hosted runner.
