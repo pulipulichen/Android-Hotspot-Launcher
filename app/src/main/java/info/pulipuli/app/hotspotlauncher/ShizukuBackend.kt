@@ -3,7 +3,6 @@ package info.pulipuli.app.hotspotlauncher
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.wifi.SoftApConfiguration
-import android.net.wifi.WifiManager
 import android.os.IBinder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -18,32 +17,10 @@ import java.util.concurrent.Executor
 import java.util.function.Supplier
 import kotlin.coroutines.resume
 
-internal enum class ApState { UNKNOWN, OFF, STARTING, ON, STOPPING }
-
-internal class SystemHotspot(private val context: Context) {
-    private val wifi = context.getSystemService(WifiManager::class.java)
+internal class ShizukuBackend(private val context: Context) {
     private val managerClass by lazy { Class.forName("android.net.TetheringManager") }
     private var manager: Any? = null
     private var managerUid: Int? = null
-
-    fun state(): ApState = runCatching {
-        when (HiddenApiBypass.invoke(WifiManager::class.java, wifi, "getWifiApState")) {
-            10 -> ApState.STOPPING
-            11, 14 -> ApState.OFF
-            12 -> ApState.STARTING
-            13 -> ApState.ON
-            else -> ApState.UNKNOWN
-        }
-    }.getOrElse {
-        runCatching {
-            // Some OEM or older framework builds keep the earlier method name.
-            if (HiddenApiBypass.invoke(WifiManager::class.java, wifi, "isWifiApEnabled") == true) {
-                ApState.ON
-            } else {
-                ApState.OFF
-            }
-        }.getOrDefault(ApState.UNKNOWN)
-    }
 
     suspend fun ssid(): String? = withContext(Dispatchers.IO) {
         runCatching {
@@ -102,7 +79,6 @@ internal class SystemHotspot(private val context: Context) {
     }
 
     companion object {
-        const val WIFI_AP_STATE_CHANGED = "android.net.wifi.WIFI_AP_STATE_CHANGED"
         private const val WIFI_TETHERING = 0
     }
 }

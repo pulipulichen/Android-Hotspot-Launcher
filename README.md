@@ -9,14 +9,14 @@ Open Hotspot Launcher to turn on Android's internet-sharing Wi-Fi hotspot on sup
 ## Install and use
 
 1. Download `Hotspot-Launcher.apk` from [GitHub Releases](https://github.com/pulipulichen/Android-Hotspot-Launcher/releases). Android 11 or later is required.
-2. Install and start [Shizuku](https://shizuku.rikka.app/guide/setup/). Its Android 11+ wireless-debugging setup supports rootless use.
-3. Open Hotspot Launcher and approve Shizuku access. The app attempts to enable the hotspot. If Android rejects the request, use **Retry** or **System hotspot settings**.
-4. Choose a shutoff time. The initial duration is four hours. A custom time can be 1 minute to 24 hours, and Unlimited keeps the hotspot on. The app retains an active countdown across launches and uses the last saved duration for new sessions.
-5. Allow **Alarms & reminders** on Android 12+ for precise background shutoff. Without this special access Android may deliver the alarm late.
+2. Complete **Accessibility setup**. Review the permission disclosure, enable Hotspot Launcher in Android accessibility settings, and place **Hotspot** or **Mobile Hotspot** on the first page of Quick Settings. If Android restricts a sideloaded install, follow the instructions in the setup screen.
+3. Test turning the hotspot on and off with the screen unlocked. On compatible devices, subsequent launches enable the hotspot. The app keeps an already-on hotspot on. Use **Retry** or **System hotspot settings** if control fails.
+4. Choose a shutoff time. The initial duration is four hours. Custom times range from 1 minute to 24 hours. Unlimited keeps the hotspot on. The next session uses the last saved choice.
+5. Allow **Alarms & reminders** on Android 12+ for more precise background shutoff. Accessibility mode attempts shutoff only with the screen on and unlocked. If the timer expires without confirmed shutoff, the app displays that outcome and lets you retry.
 
-The main screen follows Android's hotspot state and displays its SSID when Shizuku can read it. The app uses Android's saved network settings. Availability depends on the device, Android version, Shizuku authorization and carrier. Force-stopping the app, rebooting, or stopping Shizuku can prevent an existing countdown from closing the hotspot. Android may apply its own hotspot timeouts. The app adds no persistent notification.
+Existing installations keep their Shizuku control method. Select **Shizuku** in Settings to use the separately installed and authorized service. It can support background shutoff on devices that require the display to be unlocked for Quick Settings control. The main screen shows the detected hotspot state and the SSID when available through Shizuku. If the app loses track of an Accessibility-mode hotspot session, it keeps the deadline for display but avoids automatically stopping a session it cannot identify. Restarting the phone clears the previous boot's countdown. Android handles restoring the enabled accessibility service after reboot.
 
-Settings include language, theme, and About. English, Traditional Chinese, Simplified Chinese and Japanese are available. Android 12+ can provide Material You colors. A device's side-button shortcut or NFC automation can launch the app if that device supports mapping those triggers to apps.
+Use the left navigation to access the hotspot, Settings, and About. The UI supports English, Traditional Chinese, Simplified Chinese, and Japanese, plus light, dark and system appearance. Compatible side-button shortcuts and NFC automations can launch the app. Quick Settings support varies by device, language and carrier. Samsung One UI on Android 16 and AOSP device behavior still need hands-on verification.
 
 ## Build
 
@@ -27,13 +27,13 @@ Use Java 17, Python 3 and Android SDK Platform 36. Use `./gradlew :app:assembleD
 熱點啟動器讓你在相容的 Android 裝置上，開啟 App 就啟用 Wi-Fi 網路共享。
 
 1. 到 [GitHub Releases](https://github.com/pulipulichen/Android-Hotspot-Launcher/releases) 下載並安裝 `Hotspot-Launcher.apk`。需要 Android 11 以上。
-2. 依照 [Shizuku 設定指南](https://shizuku.rikka.app/guide/setup/) 安裝並啟動 Shizuku。可使用無線偵錯免 Root 啟動。
-3. 打開熱點啟動器並授權。熱點使用 Android 系統已設定的名稱、密碼與頻段。若自動啟動失敗，可以重試或到系統熱點設定手動操作。
-4. 預設 **4 小時**後自動關閉。可選快捷時間、自訂 1 分鐘到 24 小時，或選擇不限時間。重開 App 會保留進行中的倒數，下一次啟動沿用上次選擇。
-5. Android 12 以上可授予「鬧鐘和提醒」權限，讓背景自動關閉更準時。強制停止 App、重開機或停止 Shizuku，可能讓原本的倒數無法關閉熱點。
+2. 完成「無障礙設定」。閱讀用途說明並同意，在 Android 無障礙設定啟用熱點啟動器，再將「行動無線基地台」或「行動熱點」移到快速設定第一頁。若側載後遇到受限設定，請依照精靈提示操作。
+3. 螢幕亮起且已解鎖時，先測試開啟與關閉。相容裝置之後打開 App 即可開啟熱點，已開啟的熱點會保持開啟。若失敗，可以重試或到系統熱點設定手動操作。
+4. 倒數預設為 **4 小時**，可選預設、自訂 1 分鐘到 24 小時，或不限時間。下次啟動沿用上次選擇。
+5. Android 12 以上可授予「鬧鐘和提醒」權限。無障礙模式僅在螢幕亮起且已解鎖時嘗試關閉熱點。若倒數到期但無法確認熱點已關閉，畫面會明確提示並提供重試。
 
-主畫面會同步系統熱點狀態，並在能讀取時顯示 SSID。App 提供四種語言、淺色／深色／跟隨系統，以及關於頁。側鍵或 NFC 能否啟動 App 取決於裝置和自動化工具。
+舊版升級會沿用 Shizuku，可透過左側導覽進入設定，切換控制方式、語言與主題。重開機會清除上一輪倒數，已啟用的無障礙服務由 Android 恢復。若 App 無法確認仍是同一個熱點工作階段，會保留倒數顯示，避免到期時關閉新的熱點。若在裝置上無法使用快速設定控制，可切回 [Shizuku](https://shizuku.rikka.app/guide/setup/) 或手動操作。Samsung One UI／Android 16 與 AOSP 的實機驗證仍待完成。
 
 ## Author and license
 
-布丁布丁吃布丁 (pulipulichen) · [Blog](https://blog.pulipuli.info/) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Privacy policy](https://pulipulichen.github.io/Android-APP-Privacy-Policies/info.pulipuli.app.hotspotlauncher/)
+布丁布丁吃布丁 (pulipulichen) · [Blog](https://blog.pulipuli.info/) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Privacy policy](https://pages.pulipuli.info/info.pulipuli.app.hotspotlauncher/)

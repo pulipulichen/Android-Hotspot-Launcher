@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 · 0.2.0
+
+- Added a left navigation drawer, a persistent sidebar on wide screens, and a responsive grid of equal-sized timer options.
+- Added guided setup for Android Accessibility hotspot control, the default on new installations. Upgrades retain Shizuku as their control method.
+- Verify the target hotspot state before and after tapping Quick Settings. An expired countdown with unconfirmed shutoff remains visible.
+
 ## 2026-11-28 · 0.1.0
 
 - Implemented the initial Material 3 hotspot launcher, with Shizuku-backed control, system state and SSID, and a persisted four-hour auto-off timer.

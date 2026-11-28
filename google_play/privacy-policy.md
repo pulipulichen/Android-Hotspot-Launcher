@@ -6,6 +6,8 @@ Effective November 28, 2026. The developer is 布丁布丁吃布丁 (pulipuliche
 
 The app uses Android's Wi-Fi state permission to read the status of the internet-sharing Wi-Fi hotspot. You can authorize the separately installed Shizuku service to let the app request hotspot start and stop and obtain the configured network name (SSID). The system configuration response may contain other fields, including a password. The app uses only the SSID, displays it in memory, and does not save, display, or send the password. The app does not inspect traffic or list connected clients. Android, your network operator, and the devices and services you connect to handle the network connection independently.
 
+If you agree to Accessibility mode, Android lets the service read and tap the hotspot tile in Quick Settings when you launch the app, request a change, or a timer expires. The app processes the necessary System UI information in memory. It does not store or transmit screen contents. The service can be turned off in Android accessibility settings. The selected control method and your consent are stored locally.
+
 The app stores your preferred timer duration, an active timer deadline and boot reference, theme, and language on your device. Android alarm access enables more precise background shutoff. These preferences are not sent to the developer. Android app backup is disabled for this app. You can revoke Shizuku and alarm access from their settings. Clear the app's storage or uninstall it to delete its local data. Android retains its own hotspot configuration.
 
 ### Collection and external services
@@ -23,6 +25,8 @@ This utility is intended for a general audience and is not directed at children.
 ### 熱點控制與裝置本機資料
 
 App 使用 Android 的 Wi-Fi 狀態權限讀取網際網路共享熱點的狀態。你可授權另行安裝的 Shizuku 服務，讓 App 要求開啟及關閉熱點，並取得設定的網路名稱（SSID）。系統回傳的設定可能包含密碼等其他欄位。App 只使用 SSID，在記憶體中保留並顯示，且不儲存、顯示或傳送密碼。App 不檢查網路流量，也不列出連線裝置。Android、電信業者及你連線的裝置和服務會各自處理網路連線。
+
+若你同意使用無障礙模式，App 會在啟動、手動切換或倒數到期時，讀取並點按快速設定中的熱點圖塊。所需的系統介面資訊在記憶體內處理，App 不會儲存或傳送畫面內容。你可隨時在 Android 無障礙設定停用服務。控制方式及同意紀錄會存放在裝置上。
 
 App 在本機儲存偏好的倒數時間、使用中的計時截止時間與開機識別、外觀及語言設定。Android 鬧鐘權限讓背景自動關閉熱點更準時。這些設定不會傳給開發者，且 App 已停用 Android App 備份。你可以在各自的設定中撤銷 Shizuku 與鬧鐘權限。清除 App 儲存空間或解除安裝即可刪除本機資料。Android 仍保留系統本身的熱點設定。
 
@@ -42,6 +46,8 @@ App 沒有開發者伺服器、帳號註冊、廣告、分析或當機回報功�
 
 应用使用 Android 的 Wi-Fi 状态权限读取互联网共享热点的状态。你可以授权单独安装的 Shizuku 服务，让应用请求开启和关闭热点，并获取配置的网络名称（SSID）。系统返回的配置可能包含密码等其他字段。应用仅使用 SSID，在内存中保留并显示，不保存、显示或发送密码。应用不检查网络流量，也不列出已连接的设备。Android、网络运营商以及你连接的设备和服务会分别处理网络连接。
 
+如果你同意使用无障碍模式，应用会在启动、手动切换或倒计时结束时读取并点击快捷设置中的热点磁贴。所需的系统界面信息在内存中处理，应用不会保存或发送屏幕内容。你可以随时在 Android 无障碍设置中停用该服务。控制方式和同意记录保存在设备上。
+
 应用在本地保存首选倒计时、活动计时截止时间和启动标识、外观及语言设置。Android 闹钟权限可让后台关闭热点更准时。这些设置不会发给开发者，应用也已禁用 Android 应用备份。你可在相应设置中撤销 Shizuku 和闹钟权限。清除应用存储或卸载应用即可删除本地数据。Android 仍保留系统自身的热点配置。
 
 ### 数据收集和外部服务
@@ -59,6 +65,8 @@ App 沒有開發者伺服器、帳號註冊、廣告、分析或當機回報功�
 ### テザリング操作と端末内のデータ
 
 本アプリは Android の Wi-Fi 状態へのアクセス権限を使い、インターネット共有用テザリングの状態を取得します。別途インストールした Shizuku サービスを許可すると、本アプリはテザリングの開始と停止を要求し、設定されたネットワーク名（SSID）を取得できます。システムから返される設定には、パスワードなどの別の項目が含まれることがあります。本アプリが使用するのは SSID のみで、メモリ内に保持して表示します。パスワードの保存、表示、送信は行いません。通信内容の確認や接続端末の一覧取得も行いません。ネットワーク接続は Android、通信事業者、接続先の端末やサービスが個別に処理します。
+
+ユーザー補助モードに同意すると、アプリの起動時、手動操作時、タイマー終了時にクイック設定のテザリングタイルを読み取ってタップします。必要なシステム画面の情報はメモリ内で処理され、画面の内容は保存・送信されません。サービスは Android のユーザー補助設定から無効にできます。操作方法と同意の記録は端末内に保存されます。
 
 タイマー時間、動作中のタイマーの期限と起動識別情報、テーマ、言語を端末内に保存します。Android のアラーム権限を許可すると、バックグラウンドでの停止時刻をより正確にできます。これらの設定が開発者に送られることはありません。本アプリでは Android のアプリバックアップを無効にしています。Shizuku とアラームの権限は各設定から取り消せます。アプリのストレージを消去するかアンインストールすると、端末内のアプリデータを削除できます。Android 自体のテザリング設定は保持されます。
 
