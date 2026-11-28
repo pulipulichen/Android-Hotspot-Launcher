@@ -23,6 +23,15 @@ class QuickSettingsStateTest {
     }
 
     @Test
+    fun confirmsOnlyWifiOffActionLabels() {
+        assertTrue(isWifiConfirmationAction("Turn off"))
+        assertTrue(isWifiConfirmationAction("關閉 Wi-Fi"))
+        assertTrue(isWifiConfirmationAction("關閉"))
+        assertFalse(isWifiConfirmationAction("Cancel"))
+        assertFalse(isWifiConfirmationAction("Turn off Mobile Hotspot"))
+    }
+
+    @Test
     fun stateIsUnknownWhenSystemAndTileDisagreeOrTheRadioIsTransitioning() {
         assertEquals(ApState.UNKNOWN, reconcileQuickSettingsState(ApState.ON, ApState.OFF))
         assertEquals(ApState.UNKNOWN, reconcileQuickSettingsState(ApState.OFF, ApState.ON))

@@ -1,16 +1,23 @@
 package info.pulipuli.app.hotspotlauncher
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
@@ -28,7 +35,7 @@ internal object AccessibilityBackend {
 }
 
 internal enum class AccessibilityResult {
-    CONFIRMED, TILE_NOT_FOUND, STATUS_TIMEOUT, CONFIRMATION_TIMEOUT, CANCELLED, UNAVAILABLE
+    CONFIRMED, PANEL_NOT_OPENED, TILE_NOT_FOUND, STATUS_TIMEOUT, CONFIRMATION_TIMEOUT, CANCELLED, UNAVAILABLE
 }
 
 class HotspotAccessibilityService : AccessibilityService() {
@@ -57,12 +64,20 @@ class HotspotAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.packageName?.toString() != SYSTEM_UI) return
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            windowChanged.trySend(Unit)
+            return
+        }
+        if (event.packageName?.toString() != SYSTEM_UI) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> windowChanged.trySend(Unit)
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
-                if (event.windowId == confirmationWindowId && event.source?.isCancelButton() == true) {
+                if (event.windowId == confirmationWindowId &&
+                    (event.source?.isCancelButton() == true ||
+                        (event.text + listOf(event.contentDescription)).any { normalizeDialogText(it) in CANCEL_LABELS })
+                ) {
                     confirmationCancelled = true
                     windowChanged.trySend(Unit)
                 }
@@ -78,39 +93,64 @@ class HotspotAccessibilityService : AccessibilityService() {
     internal suspend fun setHotspot(
         target: ApState,
         queryState: () -> ApState,
+        allowWifiOff: Boolean,
         onConfirmation: (Boolean) -> Unit,
         stillRequested: () -> Boolean
     ): AccessibilityResult {
         if (!canOperate() || !stillRequested()) return AccessibilityResult.UNAVAILABLE
         if (queryState() == target) return AccessibilityResult.CONFIRMED
 
-        val wasOpen = quickSettings() != null
-        val opened = !wasOpen && performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-        if (!wasOpen && !opened) return AccessibilityResult.TILE_NOT_FOUND
+        val opened = activeSystemUiRoot()?.quickSettingsPanel() == null
+        if (opened && !performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)) {
+            return AccessibilityResult.PANEL_NOT_OPENED
+        }
 
-        var panelWindowId: Int? = null
-        var sawTile = false
+        val panelWindows = mutableSetOf<Int>()
         var clicked = false
         var awaitingConfirmation = false
+        var confirmAttemptedAt: Long? = null
+        var prompted = false
+        var confirmationDeadline = 0L
         var previous = ApState.UNKNOWN
-        var stableSince = SystemClock.elapsedRealtime()
-        var deadline = stableSince + STATE_TIMEOUT
+        val started = SystemClock.elapsedRealtime()
+        var stableSince = started
+        var deadline = started + STATE_TIMEOUT
+        var nextExpansion = started + EXPANSION_DELAY
+        var expansionAttempts = 0
         try {
-            while (canOperate() && (clicked && target == ApState.OFF || stillRequested())) {
+            while (canOperate() && (clicked || stillRequested())) {
                 if (confirmationCancelled) return AccessibilityResult.CANCELLED
                 val now = SystemClock.elapsedRealtime()
-                val root = systemUiRoot()
-                val dialog = if (clicked && target == ApState.ON) root?.wifiConfirmation() else null
+                val root = activeSystemUiRoot()
+                val dialog = if (clicked && target == ApState.ON && isSamsung()) {
+                    wifiConfirmation(root)
+                } else null
                 if (dialog != null) {
+                    if (confirmationDeadline == 0L) confirmationDeadline = now + CONFIRMATION_TIMEOUT
+                    if (now >= confirmationDeadline) return AccessibilityResult.CONFIRMATION_TIMEOUT
+                    confirmationWindowId = dialog.windowId
                     if (!awaitingConfirmation) {
                         awaitingConfirmation = true
-                        confirmationWindowId = dialog.windowId
-                        deadline = now + CONFIRMATION_TIMEOUT
                         onConfirmation(true)
-                        Toast.makeText(this, ContextCompat.getString(this, R.string.access_confirm_wifi),
-                            Toast.LENGTH_LONG).show()
                     }
-                    if (now >= deadline) return AccessibilityResult.CONFIRMATION_TIMEOUT
+                    if (allowWifiOff && confirmAttemptedAt == null && stillRequested() && canOperate()) {
+                        val button = dialog.confirm
+                        if (button != null && button.refresh() && button.windowId == dialog.windowId &&
+                            button.isWifiConfirmButton()
+                        ) {
+                            confirmAttemptedAt = now
+                            if (!button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                                prompted = true
+                                showConfirmationPrompt()
+                            }
+                        }
+                    }
+                    if (!prompted && (!allowWifiOff || dialog.confirm == null ||
+                            confirmAttemptedAt?.let { now - it >= EXPANSION_DELAY } == true)
+                    ) {
+                        prompted = true
+                        showConfirmationPrompt()
+                    }
                 } else {
                     if (awaitingConfirmation) {
                         awaitingConfirmation = false
@@ -119,9 +159,8 @@ class HotspotAccessibilityService : AccessibilityService() {
                         deadline = now + STATE_TIMEOUT
                     }
                     val panel = root?.quickSettingsPanel()
-                    if (panel != null) panelWindowId = panel.windowId
-                    val tile = panel?.let(::hotspotTile)
-                    sawTile = sawTile || tile != null
+                    panel?.let { panelWindows.add(it.node.windowId) }
+                    val tile = panel?.node?.let(::hotspotTile)
                     val observed = queryState()
                     val current = reconcileQuickSettingsState(observed, tile?.hotspotState() ?: ApState.UNKNOWN)
                     if (current != previous) stableSince = now
@@ -130,7 +169,7 @@ class HotspotAccessibilityService : AccessibilityService() {
                     val verificationTime = if (observed == ApState.UNKNOWN) TILE_VERIFICATION else POLL_INTERVAL
                     if (current == target && stableFor >= verificationTime) return AccessibilityResult.CONFIRMED
 
-                    if (!clicked && tile != null && current != ApState.UNKNOWN &&
+                    if (!clicked && tile != null && current in POWER_STATES &&
                         current != target && stableFor >= POLL_INTERVAL && canOperate() && stillRequested()
                     ) {
                         if (tile.refresh() && tile.isEnabled && tile.isClickable && !tile.isUnavailable() &&
@@ -143,9 +182,22 @@ class HotspotAccessibilityService : AccessibilityService() {
                             deadline = now + STATE_TIMEOUT
                             previous = ApState.UNKNOWN
                         }
+                    } else if (!clicked && tile == null && panel?.expanded != true &&
+                        now >= nextExpansion && expansionAttempts < MAX_EXPANSION_ATTEMPTS &&
+                        stillRequested() && canOperate()
+                    ) {
+                        if (root == null || !expandCompactPanel(root, allowGesture = expansionAttempts > 0)) {
+                            performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+                        }
+                        expansionAttempts++
+                        nextExpansion = now + EXPANSION_DELAY
                     }
                     if (now >= deadline) {
-                        return if (!sawTile) AccessibilityResult.TILE_NOT_FOUND else AccessibilityResult.STATUS_TIMEOUT
+                        return when {
+                            clicked || tile != null -> AccessibilityResult.STATUS_TIMEOUT
+                            panelWindows.isEmpty() -> AccessibilityResult.PANEL_NOT_OPENED
+                            else -> AccessibilityResult.TILE_NOT_FOUND
+                        }
                     }
                 }
                 withTimeoutOrNull(POLL_INTERVAL) { windowChanged.receive() }
@@ -153,39 +205,132 @@ class HotspotAccessibilityService : AccessibilityService() {
             return AccessibilityResult.UNAVAILABLE
         } finally {
             if (awaitingConfirmation) onConfirmation(false)
+            val cancelled = confirmationCancelled
             confirmationWindowId = null
             confirmationCancelled = false
-            val activePanel = if (opened && !awaitingConfirmation && canOperate()) quickSettings() else null
-            if (activePanel != null && (panelWindowId == null || activePanel.windowId == panelWindowId)) {
-                performGlobalAction(GLOBAL_ACTION_BACK)
+            if (opened && (!awaitingConfirmation || cancelled)) {
+                withContext(NonCancellable) {
+                    if (cancelled) delay(SHADE_ANIMATION)
+                    closeOwnedShade(panelWindows)
+                }
             }
         }
     }
 
-    private fun systemUiRoot(): AccessibilityNodeInfo? =
+    private fun showConfirmationPrompt() {
+        Toast.makeText(this, ContextCompat.getString(this, R.string.access_confirm_wifi), Toast.LENGTH_LONG).show()
+    }
+
+    private fun activeSystemUiRoot(): AccessibilityNodeInfo? =
         rootInActiveWindow?.takeIf { it.packageName?.toString() == SYSTEM_UI }
 
-    private fun quickSettings(): AccessibilityNodeInfo? = systemUiRoot()?.quickSettingsPanel()
+    private data class ShadePanel(val node: AccessibilityNodeInfo, val expanded: Boolean)
 
-    private fun AccessibilityNodeInfo.quickSettingsPanel(): AccessibilityNodeInfo? =
-        visibleNodes().firstOrNull { it.resourceName() in QUICK_SETTINGS_IDS }
+    private fun AccessibilityNodeInfo.quickSettingsPanel(): ShadePanel? {
+        val nodes = visibleNodes().toList()
+        val expanded = nodes.firstOrNull { it.resourceName() in EXPANDED_PANEL_IDS }
+        val compact = nodes.firstOrNull { it.resourceName() in COMPACT_PANEL_IDS }
+        if (expanded != null && expanded.visibleNodes().any { it.resourceName() in EXPANDED_TILE_LAYOUT_IDS }) {
+            return ShadePanel(expanded, true)
+        }
+        val candidate = compact ?: expanded ?: nodes.firstOrNull { it.resourceName() in SHADE_CONTAINER_IDS }
+        return candidate?.let { ShadePanel(it, false) }
+    }
 
-    private fun AccessibilityNodeInfo.wifiConfirmation(): AccessibilityNodeInfo? {
+    private fun expandCompactPanel(root: AccessibilityNodeInfo, allowGesture: Boolean): Boolean {
+        val compact = root.visibleNodes().firstOrNull { it.resourceName() in COMPACT_PANEL_IDS } ?: return false
+        val expand = root.visibleNodes().firstOrNull { it.resourceName() in EXPAND_CONTROL_IDS && it.isEnabled }
+        if (expand != null) {
+            val action = if (expand.actionList.any { it.id == AccessibilityNodeInfo.ACTION_EXPAND }) {
+                AccessibilityNodeInfo.ACTION_EXPAND
+            } else {
+                AccessibilityNodeInfo.ACTION_CLICK
+            }
+            if (expand.actionList.any { it.id == action } && expand.performAction(action)) return true
+        }
+        if (!allowGesture || !isSamsung()) return false
+
+        val rowBounds = Rect().also(compact::getBoundsInScreen)
+        val shadeBounds = Rect().also(root::getBoundsInScreen)
+        val x = rowBounds.exactCenterX()
+        val fromY = rowBounds.exactCenterY()
+        val toY = shadeBounds.top + shadeBounds.height() * 0.7f
+        if (rowBounds.isEmpty || !shadeBounds.contains(x.toInt(), fromY.toInt()) || toY <= rowBounds.bottom) {
+            return false
+        }
+        val path = Path().apply {
+            moveTo(x, fromY)
+            lineTo(x, toY)
+        }
+        val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 350)).build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    private suspend fun closeOwnedShade(panelWindows: Set<Int>) {
+        if (!canOperate()) return
+        val root = activeSystemUiRoot() ?: return
+        if (isSamsung() && wifiConfirmation(root) != null) return
+        val panel = root.quickSettingsPanel() ?: return
+        if (panelWindows.isNotEmpty() && panel.node.windowId !in panelWindows) return
+        if (Build.VERSION.SDK_INT >= 31 && performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)) {
+            delay(SHADE_ANIMATION)
+        }
+        // On some builds Back first collapses full Quick Settings into the compact shade.
+        repeat(2) {
+            if (!canOperate()) return
+            val active = activeSystemUiRoot()?.quickSettingsPanel() ?: return
+            if (active.node.windowId != panel.node.windowId &&
+                (active.node.windowId !in panelWindows || active.expanded)
+            ) return
+            if (!performGlobalAction(GLOBAL_ACTION_BACK)) return
+            delay(SHADE_ANIMATION)
+        }
+    }
+
+    private data class WifiConfirmation(val windowId: Int, val confirm: AccessibilityNodeInfo?)
+
+    private fun wifiConfirmation(active: AccessibilityNodeInfo?): WifiConfirmation? {
+        // One UI can expose the dialog in a separate interactive window above the shade.
+        val foreground = windows.asSequence()
+            .filter { it.isActive || it.isFocused }
+            .filter { it.type == AccessibilityWindowInfo.TYPE_SYSTEM || it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .maxByOrNull { it.layer }
+        val dialogRoot = foreground?.root?.takeIf { it.packageName?.toString() == SYSTEM_UI }
+        dialogRoot?.wifiConfirmation(canClick = true)?.let { return it }
+        return active?.wifiConfirmation(canClick = foreground == null || active.windowId == foreground.id)
+    }
+
+    private fun AccessibilityNodeInfo.wifiConfirmation(canClick: Boolean): WifiConfirmation? {
         val nodes = visibleNodes().toList()
         val title = nodes.firstOrNull {
-            (it.resourceName() == "alertTitle" || !it.isClickable) &&
-                (isWifiConfirmationTitle(it.text) || isWifiConfirmationTitle(it.contentDescription))
+            isWifiConfirmationTitle(it.text) || isWifiConfirmationTitle(it.contentDescription)
         } ?: return null
-        val hasMessage = nodes.any {
-            (it.resourceName() == "message" || !it.isClickable) &&
-                (isWifiConfirmationMessage(it.text) || isWifiConfirmationMessage(it.contentDescription))
+        // Keep the buttons and the Wi-Fi text in the same dialog subtree.
+        var recognized = false
+        for (container in generateSequence(title) { it.parent }) {
+            val content = container.visibleNodes().toList()
+            val message = content.any {
+                isWifiConfirmationMessage(it.text) || isWifiConfirmationMessage(it.contentDescription)
+            }
+            val confirm = content.singleOrNull { it.isWifiConfirmButton() }
+            val cancel = content.any { it.hasClickAction() && it.isCancelButton() }
+            if (message && confirm != null && cancel && canClick) return WifiConfirmation(windowId, confirm)
+            recognized = recognized || message || confirm != null && cancel
         }
-        return title.takeIf { hasMessage }
+        return if (recognized) WifiConfirmation(windowId, null) else null
     }
+
+    private fun AccessibilityNodeInfo.isWifiConfirmButton(): Boolean =
+        packageName?.toString() == SYSTEM_UI && isVisibleToUser && isEnabled && hasClickAction() &&
+            resourceName() in CONFIRM_BUTTON_IDS &&
+            listOf(text, contentDescription).any { isWifiConfirmationAction(it) }
 
     private fun AccessibilityNodeInfo.isCancelButton(): Boolean =
         viewIdResourceName == "android:id/button2" ||
             listOf(text, contentDescription).any { normalizeDialogText(it) in CANCEL_LABELS }
+
+    private fun AccessibilityNodeInfo.hasClickAction() = isClickable &&
+        actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
 
     private fun hotspotTile(panel: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val matches = panel.visibleNodes().mapNotNull { node ->
@@ -195,9 +340,9 @@ class HotspotAccessibilityService : AccessibilityService() {
 
             // OEMs can expose the tile label as a child of the control.
             generateSequence(node) { it.parent }.take(3).takeWhile { it != panel }.firstOrNull {
-                it.isVisibleToUser && it.isEnabled && it.isClickable &&
-                    it.actionList.any { action -> action.id == AccessibilityNodeInfo.ACTION_CLICK } &&
-                    (it.isCheckable || it.isLongClickable || it.resourceName() in HOTSPOT_IDS) &&
+                it.isVisibleToUser && it.isEnabled && it.hasClickAction() &&
+                    (it.isCheckable || it.isLongClickable || it.resourceName() in HOTSPOT_IDS ||
+                        it.className?.toString() in TILE_ROLES) &&
                     !it.isUnavailable()
             }
         }.distinct().take(2).toList()
@@ -262,15 +407,26 @@ class HotspotAccessibilityService : AccessibilityService() {
         const val STATE_TIMEOUT = 6_000L
         const val CONFIRMATION_TIMEOUT = 30_000L
         val CANCEL_LABELS = setOf("cancel", "取消", "キャンセル")
-        val QUICK_SETTINGS_IDS = setOf(
-            "qs_panel", "quick_settings_panel", "quick_qs_panel", "expanded_qs_scroll_view",
-            "qs_container", "qs_container_impl", "qs_paged_tile_layout", "qs_tile_layout",
-            "quick_settings_root_view", "quick_settings_container", "sec_qs_panel", "sec_quick_qs_panel"
+        const val EXPANSION_DELAY = 900L
+        const val SHADE_ANIMATION = 450L
+        const val MAX_EXPANSION_ATTEMPTS = 2
+        val POWER_STATES = setOf(ApState.OFF, ApState.ON)
+        val CONFIRM_BUTTON_IDS = setOf("button1", "positive_button")
+        val EXPANDED_PANEL_IDS = setOf(
+            "qs_panel", "quick_settings_panel", "expanded_qs_scroll_view", "sec_qs_panel",
+            "qs_paged_tile_layout", "sec_qs_paged_tile_layout"
         )
+        val EXPANDED_TILE_LAYOUT_IDS = setOf(
+            "qs_paged_tile_layout", "sec_qs_paged_tile_layout", "qs_tile_layout", "expanded_qs_scroll_view"
+        )
+        val COMPACT_PANEL_IDS = setOf("quick_qs_panel", "sec_quick_qs_panel", "quick_qs_tile_layout")
+        val SHADE_CONTAINER_IDS = setOf("qs_container", "qs_container_impl", "quick_settings_root_view", "quick_settings_container")
+        val EXPAND_CONTROL_IDS = setOf("expand_indicator", "qs_expand_button")
+        val TILE_ROLES = setOf("android.widget.Switch", "android.widget.ToggleButton", "android.widget.Button")
         val HOTSPOT_IDS = setOf("hotspot", "hotspot_tile", "mobile_hotspot", "mobile_hotspot_tile")
         val HOTSPOT_LABELS = setOf(
             "hotspot", "mobile hotspot", "wi-fi hotspot", "wifi hotspot",
-            "行動無線基地台", "行動熱點", "wi-fi 無線基地台", "wi-fi 熱點", "無線基地台", "無線熱點",
+            "行動無線基地台", "行動熱點", "行動 Wi-Fi 熱點", "行動數據分享", "wi-fi 無線基地台", "wi-fi 熱點", "無線基地台", "無線熱點",
             "移动热点", "便携式热点", "wlan 热点", "wi-fi 热点", "热点",
             "アクセスポイント", "モバイルホットスポット", "wi-fi アクセス ポイント", "wi-fi テザリング", "テザリング"
         )
@@ -282,6 +438,8 @@ class HotspotAccessibilityService : AccessibilityService() {
         )
     }
 }
+
+internal fun isSamsung(): Boolean = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
 internal fun reconcileQuickSettingsState(system: ApState, tile: ApState): ApState = when {
     system == ApState.STARTING || system == ApState.STOPPING -> ApState.UNKNOWN
@@ -301,6 +459,11 @@ internal fun isWifiConfirmationTitle(text: CharSequence?): Boolean =
 internal fun isWifiConfirmationMessage(text: CharSequence?): Boolean {
     val message = normalizeDialogText(text)
     return listOf("wifi", "wlan").any { it in message } &&
-        listOf("mobilehotspot", "行動無線基地台", "行動熱點", "移动热点", "便携式热点", "モバイルホットスポット").any { it in message } &&
+        listOf("mobilehotspot", "行動無線基地台", "行動熱點", "行動 Wi-Fi 熱點", "行動數據分享", "移动热点", "便携式热点", "モバイルホットスポット").any { it in message } &&
         listOf("turnoff", "turnedoff", "關閉", "关闭", "オフ").any { it in message }
 }
+
+internal fun isWifiConfirmationAction(text: CharSequence?): Boolean =
+    normalizeDialogText(text) in setOf(
+        "turnoff", "turnoffwifi", "關閉", "關閉wifi", "关闭", "关闭wifi", "关闭wlan", "オフにする"
+    )

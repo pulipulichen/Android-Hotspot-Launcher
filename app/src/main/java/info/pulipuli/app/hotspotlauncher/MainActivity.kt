@@ -4,6 +4,7 @@ import android.app.LocaleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
@@ -118,6 +119,37 @@ class MainActivity : AppCompatActivity() {
             }
             MaterialTheme(colorScheme = colors) {
                 val state by controller.state.collectAsStateWithLifecycle()
+                var askToTurnOffWifi by remember { mutableStateOf(false) }
+                val requestPower: (Boolean) -> Unit = { on ->
+                    val current = controller.state.value
+                    if (on && current.mode == ControlMode.ACCESSIBILITY && current.accessConnected &&
+                        current.hotspot != ApState.ON && isSamsung() &&
+                        context.applicationContext.getSystemService(WifiManager::class.java)?.isWifiEnabled == true
+                    ) {
+                        askToTurnOffWifi = true
+                    } else {
+                        controller.requestPower(on)
+                    }
+                }
+                if (askToTurnOffWifi) {
+                    AlertDialog(
+                        onDismissRequest = { askToTurnOffWifi = false },
+                        title = { Text(stringResource(R.string.access_allow_wifi_off_title)) },
+                        text = { Text(stringResource(R.string.access_allow_wifi_off_message)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                askToTurnOffWifi = false
+                                controller.requestPower(on = true, allowWifiOff = true)
+                            }) { Text(stringResource(R.string.access_allow_wifi_off_action)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                askToTurnOffWifi = false
+                                controller.requestPower(on = true)
+                            }) { Text(stringResource(R.string.access_confirm_manually)) }
+                        }
+                    )
+                }
                 AppScreen(
                     state, theme,
                     onTheme = {
@@ -126,7 +158,7 @@ class MainActivity : AppCompatActivity() {
                     },
                     language = appLanguage(),
                     onLanguage = ::setLanguage,
-                    onPower = controller::requestPower,
+                    onPower = requestPower,
                     onMode = controller::setMode,
                     onShizukuPermission = controller::requestShizukuPermission,
                     openShizuku = ::openShizuku,
@@ -136,7 +168,7 @@ class MainActivity : AppCompatActivity() {
                     openAppInfo = {
                         openIntent(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                     },
-                    onRetry = controller::retry,
+                    onRetry = { requestPower(controller.retryTargetIsOn()) },
                     onDuration = controller::setMinutes,
                     openSystemHotspot = ::openSystemHotspot,
                     openAlarms = ::openAlarms,
@@ -466,6 +498,7 @@ private fun ActionError(state: HotspotUiState, retry: (() -> Unit)?) {
         HotspotError.UNLOCK -> stringResource(R.string.access_unlock)
         HotspotError.SHIZUKU -> stringResource(R.string.error_shizuku)
         HotspotError.PERMISSION -> stringResource(R.string.error_permission)
+        HotspotError.PANEL_NOT_OPENED -> stringResource(R.string.access_panel_not_opened)
         HotspotError.TILE_NOT_FOUND -> stringResource(R.string.access_tile_not_found)
         HotspotError.CONFIRMATION_TIMEOUT -> stringResource(R.string.access_confirmation_timeout)
         HotspotError.CANCELLED -> stringResource(R.string.access_start_cancelled)

@@ -27,7 +27,7 @@ class HotspotApplication : Application() {
 internal enum class ControlMode { ACCESSIBILITY, SHIZUKU }
 internal enum class ShizukuStatus { OFFLINE, NEEDS_PERMISSION, READY }
 internal enum class HotspotError {
-    ACCESSIBILITY, UNLOCK, SHIZUKU, PERMISSION, TILE_NOT_FOUND, CONFIRMATION_TIMEOUT, CANCELLED, START, STOP
+    ACCESSIBILITY, UNLOCK, SHIZUKU, PERMISSION, PANEL_NOT_OPENED, TILE_NOT_FOUND, CONFIRMATION_TIMEOUT, CANCELLED, START, STOP
 }
 
 internal data class HotspotUiState(
@@ -75,7 +75,6 @@ internal class HotspotController(context: Context) {
     private var ssidRead: Job? = null
     private var pendingPermissionTarget: ApState? = null
     private var observedDeadline = 0L
-    private var tetheredWifi = false
     private var attemptedDeadline = 0L
     private var requestedTarget = ApState.ON
 
@@ -86,12 +85,7 @@ internal class HotspotController(context: Context) {
             addAction(HotspotStateMonitor.WIFI_AP_STATE_CHANGED)
             addAction(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
         }, ContextCompat.RECEIVER_EXPORTED)
-        monitor.start { changed ->
-            val wasTethered = tetheredWifi
-            tetheredWifi = changed == ApState.ON
-            if (wasTethered && !tetheredWifi && state.value.deadline != 0L) saveDeadline(0)
-            refresh()
-        }
+        monitor.start { refresh() }
         Shizuku.addBinderReceivedListener { refresh() }
         Shizuku.addBinderDeadListener {
             ssidRead?.cancel()
@@ -203,9 +197,9 @@ internal class HotspotController(context: Context) {
         }
     }
 
-    fun requestPower(on: Boolean) = runAction {
+    fun requestPower(on: Boolean, allowWifiOff: Boolean = false) = runAction {
         refresh()
-        if (on) start() else stop()
+        if (on) start(allowWifiOff) else stop()
     }
 
     fun requestShizukuPermission() = runAction {
@@ -214,7 +208,7 @@ internal class HotspotController(context: Context) {
         authorizeShizuku(target = null)
     }
 
-    fun retry() = requestPower(requestedTarget == ApState.ON)
+    fun retryTargetIsOn(): Boolean = requestedTarget == ApState.ON
 
     fun setMinutes(minutes: Int, custom: Boolean) {
         require(minutes in 0..MAX_MINUTES)
@@ -264,7 +258,7 @@ internal class HotspotController(context: Context) {
         }
     }
 
-    private suspend fun start() {
+    private suspend fun start(allowWifiOff: Boolean = false) {
         requestedTarget = ApState.ON
         clearError()
         if (state.value.hotspot == ApState.ON) {
@@ -273,7 +267,7 @@ internal class HotspotController(context: Context) {
         }
         mutableState.update { it.copy(busy = ApState.STARTING) }
         if (state.value.mode == ControlMode.ACCESSIBILITY) {
-            if (setViaAccessibility(ApState.ON)) {
+            if (setViaAccessibility(ApState.ON, allowWifiOff = allowWifiOff)) {
                 if (state.value.deadline == 0L) resetCountdown()
             } else if (state.value.error == null) {
                 showError(HotspotError.START)
@@ -310,7 +304,11 @@ internal class HotspotController(context: Context) {
         if (stopped) saveDeadline(0) else if (state.value.error == null) showError(HotspotError.STOP)
     }
 
-    private suspend fun setViaAccessibility(target: ApState, expiringDeadline: Long? = null): Boolean {
+    private suspend fun setViaAccessibility(
+        target: ApState,
+        expiringDeadline: Long? = null,
+        allowWifiOff: Boolean = false
+    ): Boolean {
         val service = AccessibilityBackend.service
         if (!state.value.accessConsent || service == null) {
             showError(HotspotError.ACCESSIBILITY)
@@ -320,7 +318,7 @@ internal class HotspotController(context: Context) {
             showError(HotspotError.UNLOCK)
             return false
         }
-        val result = service.setHotspot(target, monitor::queryState, onConfirmation = { awaiting ->
+        val result = service.setHotspot(target, monitor::queryState, allowWifiOff, onConfirmation = { awaiting ->
             mutableState.update { it.copy(awaitingWifiConfirmation = awaiting) }
         }) {
             state.value.accessConsent && state.value.mode == ControlMode.ACCESSIBILITY &&
@@ -331,10 +329,14 @@ internal class HotspotController(context: Context) {
             return true
         }
         when (result) {
-            AccessibilityResult.TILE_NOT_FOUND -> {
+            AccessibilityResult.PANEL_NOT_OPENED, AccessibilityResult.TILE_NOT_FOUND -> {
                 refresh()
                 if (state.value.hotspot == target) return true
-                showError(HotspotError.TILE_NOT_FOUND)
+                showError(if (result == AccessibilityResult.PANEL_NOT_OPENED) {
+                    HotspotError.PANEL_NOT_OPENED
+                } else {
+                    HotspotError.TILE_NOT_FOUND
+                })
             }
             AccessibilityResult.CANCELLED -> {
                 refresh()
@@ -342,7 +344,9 @@ internal class HotspotController(context: Context) {
             }
             AccessibilityResult.CONFIRMATION_TIMEOUT -> showError(HotspotError.CONFIRMATION_TIMEOUT)
             AccessibilityResult.STATUS_TIMEOUT -> {
-                mutableState.update { it.copy(hotspot = ApState.UNKNOWN, ssid = null) }
+                val observed = monitor.queryState()
+                // A target state the service could not verify may disagree with the tile.
+                updateObservation(if (observed == target) ApState.UNKNOWN else observed)
                 showActionError()
             }
             AccessibilityResult.UNAVAILABLE -> {

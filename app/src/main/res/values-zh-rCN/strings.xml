@@ -63,7 +63,7 @@
     <string name="mode_shizuku">Shizuku</string>
     <string name="access_setup">无障碍设置</string>
     <string name="access_consent_title">允许控制热点</string>
-    <string name="access_disclosure">打开应用、请求切换热点或倒计时结束时，热点启动器使用 Android 无障碍服务，定位、读取并点击快捷设置中的热点磁贴。应用不会保存或发送屏幕内容。你可以随时在 Android 无障碍设置中停用服务。</string>
+    <string name="access_disclosure">Hotspot Launcher 使用 Android 无障碍功能，在你打开应用、请求切换或倒计时结束时读取和操作快捷设置中的热点图块。应用可展开或收起快捷设置面板，并在获得单次授权后确认三星的 Wi-Fi 提示。应用不会存储或发送屏幕内容。你可以在 Android 无障碍设置中关闭服务。</string>
     <string name="access_agree">我同意</string>
     <string name="access_service_title">启用服务</string>
     <string name="access_connected">无障碍服务已连接</string>
@@ -84,11 +84,16 @@
     <string name="timer_expired">倒计时已结束，尚未确认热点已关闭。</string>
     <string name="custom_selected">自定义 · %1$d 小时 %2$d 分</string>
     <string name="access_timer_turns_off">倒计时结束且屏幕已解锁时，应用会尝试关闭热点。</string>
-    <string name="access_confirm_wifi">请在三星对话框中点击「关闭」，关闭 Wi-Fi 后继续。</string>
+    <string name="access_confirm_wifi">请点击系统对话框中的“关闭”以继续。</string>
     <string name="access_waiting_confirmation">等待确认是否关闭 Wi-Fi</string>
     <string name="access_confirmation_timeout">等待 Wi-Fi 确认超时。请在系统热点设置中确认状态。</string>
     <string name="access_start_cancelled">已取消开启热点。</string>
     <string name="access_tile_not_found">未找到热点图块。请将其移到快捷设置的第一页，然后重试。</string>
     <string name="shizuku_open">打开 Shizuku</string>
     <string name="shizuku_authorize">授权 Shizuku</string>
+    <string name="access_panel_not_opened">无法打开快捷设置。请解锁手机后重试。</string>
+    <string name="access_allow_wifi_off_title">允许本次操作关闭 Wi-Fi 吗？</string>
+    <string name="access_allow_wifi_off_message">三星手机开启移动热点时可能需要关闭 Wi-Fi。允许 Hotspot Launcher 在本次开启热点时替你确认该系统对话框。</string>
+    <string name="access_allow_wifi_off_action">允许并开启</string>
+    <string name="access_confirm_manually">手动确认</string>
 </resources>

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28 · 0.2.2
+
+- Detect the Samsung Wi-Fi confirmation in its System UI window. Confirm it automatically only after the user grants permission for that attempt, or wait for manual confirmation.
+- Expand compact Quick Settings when needed, verify the hotspot state after a single toggle, and dismiss the panel the operation opened. Report panel, tile, confirmation and state failures separately.
+
 ## 2026-11-28 · 0.2.1
 
 - Split signed APK and AAB into independent GitHub Actions workflows. Each publishes a versioned file to GitHub Releases. APK builds run on source changes to main and on demand. AAB builds run on demand.

@@ -63,7 +63,7 @@
     <string name="mode_shizuku">Shizuku</string>
     <string name="access_setup">ユーザー補助の設定</string>
     <string name="access_consent_title">テザリングの操作を許可</string>
-    <string name="access_disclosure">アプリを開いたとき、操作を指定したとき、またはタイマーが終了したときに、Android のユーザー補助機能を使い、クイック設定のテザリングタイルを探して読み取り、タップします。画面の内容を保存・送信することはありません。サービスは Android のユーザー補助設定からいつでも無効にできます。</string>
+    <string name="access_disclosure">Hotspot Launcher は Android のユーザー補助機能を使い、アプリの起動時、切り替えの操作時、タイマーの終了時にクイック設定のホットスポットタイルを読み取って操作します。クイック設定パネルの開閉と、操作ごとの許可を得た場合に Samsung の Wi-Fi 確認画面の操作も行います。画面の内容は保存または送信されません。Android のユーザー補助設定でサービスをオフにできます。</string>
     <string name="access_agree">同意する</string>
     <string name="access_service_title">サービスを有効にする</string>
     <string name="access_connected">ユーザー補助サービスに接続済み</string>
@@ -84,11 +84,16 @@
     <string name="timer_expired">タイマーが終了しました。テザリングがオフになったか確認できていません。</string>
     <string name="custom_selected">カスタム · %1$d 時間 %2$d 分</string>
     <string name="access_timer_turns_off">タイマー終了時に画面のロックが解除されている場合は、テザリングの停止を試みます。</string>
-    <string name="access_confirm_wifi">Samsung の確認画面で「オフにする」をタップして、Wi-Fi をオフにしてください。</string>
+    <string name="access_confirm_wifi">システムの確認画面で「オフにする」をタップして続行してください。</string>
     <string name="access_waiting_confirmation">Wi-Fi の確認を待機中</string>
     <string name="access_confirmation_timeout">Wi-Fi の確認がタイムアウトしました。システム設定でアクセスポイントの状態を確認してください。</string>
     <string name="access_start_cancelled">アクセスポイントの有効化をキャンセルしました。</string>
     <string name="access_tile_not_found">アクセスポイントのタイルが見つかりません。クイック設定の 1 ページ目に移して再試行してください。</string>
     <string name="shizuku_open">Shizuku を開く</string>
     <string name="shizuku_authorize">Shizuku の権限を許可</string>
+    <string name="access_panel_not_opened">クイック設定を開けませんでした。ロックを解除して再試行してください。</string>
+    <string name="access_allow_wifi_off_title">今回の操作で Wi-Fi をオフにしてもよろしいですか？</string>
+    <string name="access_allow_wifi_off_message">Samsung 端末では、モバイルホットスポットをオンにする際に Wi-Fi をオフにする必要がある場合があります。今回に限り、Hotspot Launcher がシステムの確認画面を操作することを許可します。</string>
+    <string name="access_allow_wifi_off_action">許可してオンにする</string>
+    <string name="access_confirm_manually">手動で確認</string>
 </resources>
