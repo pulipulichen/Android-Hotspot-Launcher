@@ -14,6 +14,7 @@ val signingValues = listOf(
 android {
     namespace = "info.pulipuli.app.hotspotlauncher"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "info.pulipuli.app.hotspotlauncher"
