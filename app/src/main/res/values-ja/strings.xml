@@ -38,8 +38,8 @@
     <string name="apply">適用</string>
     <string name="cancel">キャンセル</string>
     <string name="retry">再試行</string>
-    <string name="error_shizuku">Shizuku を起動してから「再試行」をタップしてください。</string>
-    <string name="error_permission">Shizuku でこのアプリに権限を許可し、「再試行」をタップしてください。</string>
+    <string name="error_shizuku">この操作方法を使うには Shizuku を起動してください。</string>
+    <string name="error_permission">この操作方法を使うには Shizuku で Hotspot Launcher の権限を許可してください。</string>
     <string name="error_start">テザリングをオンにできませんでした。再試行するか、システム設定を開いてください。</string>
     <string name="error_start_code">テザリングをオンにできませんでした（Android エラー %1$d）。</string>
     <string name="error_stop">テザリングの停止を確認できません。Shizuku の権限を確認するか、システム設定でオフにしてください。</string>
@@ -79,9 +79,16 @@
     <string name="access_next">次へ</string>
     <string name="access_done">設定を完了</string>
     <string name="access_unlock">画面のロックを解除して再試行してください。</string>
-    <string name="access_error_start">オンになったことを確認できませんでした。テザリングのタイルがクイック設定の最初のページにあるか確認してください。</string>
+    <string name="access_error_start">アクセスポイントの有効化がタイムアウトしました。再試行するか、システム設定で確認してください。</string>
     <string name="access_error_stop">オフになったことを確認できませんでした。ロック解除後に再試行するか、システム設定からオフにしてください。</string>
     <string name="timer_expired">タイマーが終了しました。テザリングがオフになったか確認できていません。</string>
     <string name="custom_selected">カスタム · %1$d 時間 %2$d 分</string>
     <string name="access_timer_turns_off">タイマー終了時に画面のロックが解除されている場合は、テザリングの停止を試みます。</string>
+    <string name="access_confirm_wifi">Samsung の確認画面で「オフにする」をタップして、Wi-Fi をオフにしてください。</string>
+    <string name="access_waiting_confirmation">Wi-Fi の確認を待機中</string>
+    <string name="access_confirmation_timeout">Wi-Fi の確認がタイムアウトしました。システム設定でアクセスポイントの状態を確認してください。</string>
+    <string name="access_start_cancelled">アクセスポイントの有効化をキャンセルしました。</string>
+    <string name="access_tile_not_found">アクセスポイントのタイルが見つかりません。クイック設定の 1 ページ目に移して再試行してください。</string>
+    <string name="shizuku_open">Shizuku を開く</string>
+    <string name="shizuku_authorize">Shizuku の権限を許可</string>
 </resources>

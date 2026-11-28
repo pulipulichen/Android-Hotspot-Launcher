@@ -1,9 +1,27 @@
 package info.pulipuli.app.hotspotlauncher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickSettingsStateTest {
+    @Test
+    fun recognizesSamsungWifiConfirmationInEnglishAndTraditionalChinese() {
+        assertTrue(isWifiConfirmationTitle("關閉 Wi-Fi 嗎？"))
+        assertTrue(isWifiConfirmationMessage("若要使用行動無線基地台，需關閉 Wi-Fi。"))
+        assertTrue(isWifiConfirmationTitle("Turn off Wi‑Fi?"))
+        assertTrue(isWifiConfirmationMessage("To use Mobile Hotspot, you need to turn off Wi-Fi."))
+    }
+
+    @Test
+    fun excludesOtherWifiAndHotspotPrompts() {
+        assertFalse(isWifiConfirmationTitle("Turn off Mobile Hotspot?"))
+        assertFalse(isWifiConfirmationTitle("關閉藍牙嗎？"))
+        assertFalse(isWifiConfirmationMessage("This also turns off Wi-Fi calling."))
+        assertFalse(isWifiConfirmationMessage("Wi-Fi is available while you use Mobile Hotspot."))
+    }
+
     @Test
     fun stateIsUnknownWhenSystemAndTileDisagreeOrTheRadioIsTransitioning() {
         assertEquals(ApState.UNKNOWN, reconcileQuickSettingsState(ApState.ON, ApState.OFF))

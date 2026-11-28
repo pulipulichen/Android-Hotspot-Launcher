@@ -1,0 +1,68 @@
+name: Build AAB
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-aab-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-android
+      - name: Build and verify signed AAB
+        id: package
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          HOTSPOT_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          HOTSPOT_SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          HOTSPOT_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Configure SIGNING_KEYSTORE_BASE64}"
+          : "${HOTSPOT_SIGNING_STORE_PASSWORD:?Configure SIGNING_STORE_PASSWORD}"
+          : "${HOTSPOT_SIGNING_KEY_ALIAS:?Configure SIGNING_KEY_ALIAS}"
+          : "${HOTSPOT_SIGNING_KEY_PASSWORD:?Configure SIGNING_KEY_PASSWORD}"
+          umask 077
+          export HOTSPOT_SIGNING_STORE_FILE
+          HOTSPOT_SIGNING_STORE_FILE="$(mktemp "$RUNNER_TEMP/hotspot.XXXXXX")"
+          trap 'rm -f "$HOTSPOT_SIGNING_STORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$HOTSPOT_SIGNING_STORE_FILE"
+          ./gradlew :app:bundleRelease
+          file=app/build/outputs/bundle/release/app-release.aab
+          LC_ALL=C jarsigner -verify "$file" | tee "$RUNNER_TEMP/hotspot-aab-signature.txt"
+          grep -Fxq 'jar verified.' "$RUNNER_TEMP/hotspot-aab-signature.txt"
+          version="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          code="$(sed -n 's/^[[:space:]]*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)"
+          test -n "$version" && test -n "$code"
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output "$bundletool"
+          java -jar "$bundletool" validate --bundle="$file"
+          actual_version="$(java -jar "$bundletool" dump manifest --bundle="$file" --xpath='/manifest/@android:versionName')"
+          actual_code="$(java -jar "$bundletool" dump manifest --bundle="$file" --xpath='/manifest/@android:versionCode')"
+          printf 'versionName=%s versionCode=%s\n' "$actual_version" "$actual_code"
+          [[ "$actual_version" == "$version" && "$actual_code" == "$code" ]]
+          cp "$file" "Hotspot-Launcher-$version.aab"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Publish AAB to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="aab-v$VERSION-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          file="Hotspot-Launcher-$VERSION.aab"
+          gh release create "$tag" "$file" --target "$GITHUB_SHA" --prerelease \
+            --title "Hotspot Launcher $VERSION (AAB)" --notes "Signed Android build from $GITHUB_SHA."

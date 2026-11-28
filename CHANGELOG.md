@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 · 0.2.1
+
+- Split signed APK and AAB into independent GitHub Actions workflows. Each publishes a versioned file to GitHub Releases. APK builds run on source changes to main and on demand. AAB builds run on demand.
+- Wait for manual confirmation when Samsung asks to turn off Wi-Fi, then verify hotspot status. Show separate messages for a missing tile, cancellation, and confirmation or status timeouts. Samsung hardware verification is pending.
+- Added the control method selector to the home screen. Default to Accessibility when no method was saved and preserve the current countdown when switching methods.
+
 ## 2026-11-28 · 0.2.0
 
 - Added a left navigation drawer, a persistent sidebar on wide screens, and a responsive grid of equal-sized timer options.

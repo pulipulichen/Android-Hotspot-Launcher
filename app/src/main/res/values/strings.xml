@@ -38,8 +38,8 @@
     <string name="apply">Apply</string>
     <string name="cancel">Cancel</string>
     <string name="retry">Retry</string>
-    <string name="error_shizuku">Start Shizuku, then tap Retry to turn on the hotspot.</string>
-    <string name="error_permission">Allow Hotspot Launcher in Shizuku, then tap Retry.</string>
+    <string name="error_shizuku">Start Shizuku to use this control method.</string>
+    <string name="error_permission">Allow Hotspot Launcher in Shizuku to use this control method.</string>
     <string name="error_start">Could not turn on the hotspot. Retry or open system hotspot settings.</string>
     <string name="error_start_code">Could not turn on the hotspot (Android error %1$d).</string>
     <string name="error_stop">Could not confirm the hotspot is off. Check Shizuku authorization or turn it off in system settings.</string>
@@ -79,9 +79,16 @@
     <string name="access_next">Next</string>
     <string name="access_done">Finish setup</string>
     <string name="access_unlock">Unlock the screen and try again.</string>
-    <string name="access_error_start">Could not confirm the hotspot is on. Check that the hotspot tile is on the first page of Quick Settings.</string>
+    <string name="access_error_start">Timed out waiting for the hotspot to turn on. Retry or check system hotspot settings.</string>
     <string name="access_error_stop">Could not confirm the hotspot is off. Retry while unlocked or turn it off in system hotspot settings.</string>
     <string name="timer_expired">The timer ended. Hotspot shutoff has not been confirmed.</string>
     <string name="custom_selected">Custom · %1$d h %2$d min</string>
     <string name="access_timer_turns_off">Attempts to turn the hotspot off when the timer ends with the screen unlocked.</string>
+    <string name="access_confirm_wifi">Tap Turn off in the Samsung dialog to turn off Wi-Fi and continue.</string>
+    <string name="access_waiting_confirmation">Waiting for Wi-Fi confirmation</string>
+    <string name="access_confirmation_timeout">Timed out waiting for the Wi-Fi confirmation. Check the hotspot in system settings.</string>
+    <string name="access_start_cancelled">Turning on the hotspot was cancelled.</string>
+    <string name="access_tile_not_found">Hotspot tile not found. Move it to the first page of Quick Settings, then retry.</string>
+    <string name="shizuku_open">Open Shizuku</string>
+    <string name="shizuku_authorize">Authorize Shizuku</string>
 </resources>

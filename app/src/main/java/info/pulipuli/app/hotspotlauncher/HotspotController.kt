@@ -25,7 +25,10 @@ class HotspotApplication : Application() {
 }
 
 internal enum class ControlMode { ACCESSIBILITY, SHIZUKU }
-internal enum class HotspotError { ACCESSIBILITY, UNLOCK, SHIZUKU, PERMISSION, START, STOP }
+internal enum class ShizukuStatus { OFFLINE, NEEDS_PERMISSION, READY }
+internal enum class HotspotError {
+    ACCESSIBILITY, UNLOCK, SHIZUKU, PERMISSION, TILE_NOT_FOUND, CONFIRMATION_TIMEOUT, CANCELLED, START, STOP
+}
 
 internal data class HotspotUiState(
     val hotspot: ApState = ApState.UNKNOWN,
@@ -34,6 +37,9 @@ internal data class HotspotUiState(
     val customDuration: Boolean = false,
     val ssid: String? = null,
     val busy: ApState? = null,
+    val awaitingWifiConfirmation: Boolean = false,
+    val shizukuStatus: ShizukuStatus = ShizukuStatus.OFFLINE,
+    val permissionPending: Boolean = false,
     val error: HotspotError? = null,
     val errorCode: Int? = null,
     val exactAlarm: Boolean = true,
@@ -55,7 +61,8 @@ internal class HotspotController(context: Context) {
             deadline = prefs.getLong("deadline", 0).takeIf { bootCount >= 0 && prefs.getInt("bootCount", -2) == bootCount } ?: 0,
             customDuration = prefs.getBoolean("customDuration", false),
             exactAlarm = alarm.canScheduleExactly(),
-            mode = initialMode(context),
+            mode = ControlMode.entries.firstOrNull { it.name == prefs.getString("controlMode", null) }
+                ?: ControlMode.ACCESSIBILITY,
             accessConsent = prefs.getBoolean("accessConsent", false),
             accessConnected = AccessibilityBackend.service != null,
             setupComplete = prefs.getBoolean("setupComplete", false)
@@ -88,33 +95,20 @@ internal class HotspotController(context: Context) {
         Shizuku.addBinderReceivedListener { refresh() }
         Shizuku.addBinderDeadListener {
             ssidRead?.cancel()
-            mutableState.update { it.copy(ssid = null) }
+            pendingPermissionTarget = null
+            mutableState.update { it.copy(shizukuStatus = ShizukuStatus.OFFLINE, permissionPending = false, ssid = null) }
         }
         Shizuku.addRequestPermissionResultListener { requestCode, result ->
-            val target = pendingPermissionTarget
-            if (requestCode == PERMISSION_REQUEST && target != null) {
+            if (requestCode == PERMISSION_REQUEST && state.value.permissionPending) {
+                val target = pendingPermissionTarget
                 pendingPermissionTarget = null
-                if (result == PackageManager.PERMISSION_GRANTED) requestPower(target == ApState.ON)
-                else showError(HotspotError.PERMISSION)
+                mutableState.update { it.copy(permissionPending = false) }
+                refresh()
+                if (result != PackageManager.PERMISSION_GRANTED) showError(HotspotError.PERMISSION)
+                else if (target != null) requestPower(target == ApState.ON)
             }
         }
         refresh()
-    }
-
-    @Suppress("DEPRECATION")
-    private fun initialMode(context: Context): ControlMode {
-        val stored = prefs.getString("controlMode", null)
-        if (stored != null) return ControlMode.entries.firstOrNull { it.name == stored } ?: ControlMode.ACCESSIBILITY
-        val existingInstall = context.packageManager.getPackageInfo(context.packageName, 0).let {
-            it.firstInstallTime < it.lastUpdateTime
-        }
-        val mode = if (existingInstall || prefs.contains("minutes") || prefs.contains("deadline")) {
-            ControlMode.SHIZUKU
-        } else {
-            ControlMode.ACCESSIBILITY
-        }
-        prefs.edit().putString("controlMode", mode.name).apply()
-        return mode
     }
 
     fun refresh() = updateObservation(monitor.queryState())
@@ -123,18 +117,27 @@ internal class HotspotController(context: Context) {
         val previous = state.value
         val exact = alarm.canScheduleExactly()
         val connected = AccessibilityBackend.service != null
+        val shizukuStatus = readShizukuStatus()
+        val clearError = previous.error != null && when (previous.error) {
+            HotspotError.SHIZUKU, HotspotError.PERMISSION -> shizukuStatus == ShizukuStatus.READY
+            HotspotError.ACCESSIBILITY -> connected
+            HotspotError.CANCELLED -> false
+            else -> hotspot == requestedTarget && !previous.awaitingWifiConfirmation
+        }
         if (previous.accessConnected && !connected || hotspot == ApState.STOPPING) observedDeadline = 0L
         mutableState.update {
             it.copy(
                 hotspot = hotspot,
                 exactAlarm = exact,
                 accessConnected = connected,
-                ssid = it.ssid.takeIf { hotspot == ApState.ON }
+                shizukuStatus = shizukuStatus,
+                error = it.error.takeUnless { clearError },
+                errorCode = it.errorCode.takeUnless { clearError },
+                ssid = it.ssid.takeIf { hotspot == ApState.ON && shizukuStatus == ShizukuStatus.READY }
             )
         }
         if (hotspot == ApState.OFF) {
             if (previous.deadline != 0L) saveDeadline(0)
-            if (requestedTarget == ApState.OFF && previous.error != null && action?.isActive != true) clearError()
         }
         if (hotspot == ApState.ON && previous.mode == ControlMode.SHIZUKU &&
             (previous.hotspot != ApState.ON || previous.ssid == null)
@@ -145,11 +148,21 @@ internal class HotspotController(context: Context) {
     }
 
     fun setMode(mode: ControlMode) {
-        if (action?.isActive == true || pendingPermissionTarget != null || state.value.mode == mode) return
+        if (action?.isActive == true || state.value.permissionPending || state.value.mode == mode) return
         prefs.edit().putString("controlMode", mode.name).apply()
         ssidRead?.cancel()
-        mutableState.update { it.copy(mode = mode, error = null, errorCode = null, ssid = null) }
-        refresh()
+        ssidRead = null
+        mutableState.update {
+            it.copy(
+                mode = mode,
+                accessConnected = AccessibilityBackend.service != null,
+                shizukuStatus = readShizukuStatus(),
+                error = null,
+                errorCode = null,
+                ssid = null
+            )
+        }
+        if (mode == ControlMode.SHIZUKU && state.value.hotspot == ApState.ON) readSsid()
     }
 
     fun acceptAccessibility() {
@@ -195,6 +208,12 @@ internal class HotspotController(context: Context) {
         if (on) start() else stop()
     }
 
+    fun requestShizukuPermission() = runAction {
+        if (state.value.mode != ControlMode.SHIZUKU) return@runAction
+        clearError()
+        authorizeShizuku(target = null)
+    }
+
     fun retry() = requestPower(requestedTarget == ApState.ON)
 
     fun setMinutes(minutes: Int, custom: Boolean) {
@@ -229,7 +248,7 @@ internal class HotspotController(context: Context) {
     }
 
     private fun runAction(block: suspend () -> Unit) {
-        if (action?.isActive == true || pendingPermissionTarget != null) return
+        if (action?.isActive == true || state.value.permissionPending) return
         action = scope.launch {
             try {
                 block()
@@ -301,15 +320,43 @@ internal class HotspotController(context: Context) {
             showError(HotspotError.UNLOCK)
             return false
         }
-        val result = service.setHotspot(target, monitor::queryState) {
+        val result = service.setHotspot(target, monitor::queryState, onConfirmation = { awaiting ->
+            mutableState.update { it.copy(awaitingWifiConfirmation = awaiting) }
+        }) {
             state.value.accessConsent && state.value.mode == ControlMode.ACCESSIBILITY &&
                 (expiringDeadline == null || expiringDeadline == state.value.deadline && expiringDeadline == observedDeadline)
         }
-        if (result == target) updateObservation(result) else refresh()
-        return state.value.hotspot == target
+        if (result == AccessibilityResult.CONFIRMED) {
+            updateObservation(target)
+            return true
+        }
+        when (result) {
+            AccessibilityResult.TILE_NOT_FOUND -> {
+                refresh()
+                if (state.value.hotspot == target) return true
+                showError(HotspotError.TILE_NOT_FOUND)
+            }
+            AccessibilityResult.CANCELLED -> {
+                refresh()
+                showError(HotspotError.CANCELLED)
+            }
+            AccessibilityResult.CONFIRMATION_TIMEOUT -> showError(HotspotError.CONFIRMATION_TIMEOUT)
+            AccessibilityResult.STATUS_TIMEOUT -> {
+                mutableState.update { it.copy(hotspot = ApState.UNKNOWN, ssid = null) }
+                showActionError()
+            }
+            AccessibilityResult.UNAVAILABLE -> {
+                refresh()
+                if (state.value.hotspot == target) return true
+                if (AccessibilityBackend.service == null) showError(HotspotError.ACCESSIBILITY)
+                else if (!service.canOperate()) showError(HotspotError.UNLOCK)
+            }
+            AccessibilityResult.CONFIRMED -> Unit
+        }
+        return false
     }
 
-    private suspend fun authorizeShizuku(target: ApState, automatic: Boolean = false): Boolean {
+    private suspend fun authorizeShizuku(target: ApState?, automatic: Boolean = false): Boolean {
         repeat(10) {
             if (!Shizuku.pingBinder()) delay(150)
         }
@@ -318,15 +365,17 @@ internal class HotspotController(context: Context) {
             return false
         }
         if (isAuthorized()) return true
-        if (automatic || Shizuku.shouldShowRequestPermissionRationale()) {
+        if (automatic || target != null && Shizuku.shouldShowRequestPermissionRationale()) {
             showError(if (automatic) HotspotError.STOP else HotspotError.PERMISSION)
             return false
         }
         pendingPermissionTarget = target
+        mutableState.update { it.copy(permissionPending = true) }
         try {
             Shizuku.requestPermission(PERMISSION_REQUEST)
         } catch (failure: RuntimeException) {
             pendingPermissionTarget = null
+            mutableState.update { it.copy(permissionPending = false) }
             throw failure
         }
         return false
@@ -344,6 +393,12 @@ internal class HotspotController(context: Context) {
     private fun isAuthorized(): Boolean = runCatching {
         Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
+
+    private fun readShizukuStatus(): ShizukuStatus = when {
+        !Shizuku.pingBinder() -> ShizukuStatus.OFFLINE
+        isAuthorized() -> ShizukuStatus.READY
+        else -> ShizukuStatus.NEEDS_PERMISSION
+    }
 
     private fun readSsid() {
         if (ssidRead?.isActive == true || !isAuthorized()) return

@@ -38,8 +38,8 @@
     <string name="apply">套用</string>
     <string name="cancel">取消</string>
     <string name="retry">重試</string>
-    <string name="error_shizuku">請啟動 Shizuku，然後點選「重試」開啟熱點。</string>
-    <string name="error_permission">請在 Shizuku 授權熱點啟動器，然後點選「重試」。</string>
+    <string name="error_shizuku">請先啟動 Shizuku，即可使用此控制方式。</string>
+    <string name="error_permission">請在 Shizuku 授權熱點啟動器，以使用此控制方式。</string>
     <string name="error_start">無法開啟熱點。請重試或開啟系統熱點設定。</string>
     <string name="error_start_code">無法開啟熱點（Android 錯誤 %1$d）。</string>
     <string name="error_stop">無法確認熱點已關閉。請確認 Shizuku 授權，或到系統設定關閉熱點。</string>
@@ -79,9 +79,16 @@
     <string name="access_next">下一步</string>
     <string name="access_done">完成設定</string>
     <string name="access_unlock">請解鎖螢幕後重試。</string>
-    <string name="access_error_start">無法確認熱點已開啟。請確認熱點圖塊在快速設定的第一頁。</string>
+    <string name="access_error_start">等待熱點開啟逾時。請重試，或到系統熱點設定確認。</string>
     <string name="access_error_stop">無法確認熱點已關閉。請在解鎖後重試，或到系統熱點設定關閉。</string>
     <string name="timer_expired">倒數已到期，尚未確認熱點已關閉。</string>
     <string name="custom_selected">自訂 · %1$d 小時 %2$d 分</string>
     <string name="access_timer_turns_off">倒數到期且螢幕已解鎖時，會嘗試關閉熱點。</string>
+    <string name="access_confirm_wifi">請在 Samsung 對話框點選「關閉」，關閉 Wi-Fi 後繼續。</string>
+    <string name="access_waiting_confirmation">等待確認是否關閉 Wi-Fi</string>
+    <string name="access_confirmation_timeout">等待 Wi-Fi 確認逾時。請到系統熱點設定確認狀態。</string>
+    <string name="access_start_cancelled">已取消開啟熱點。</string>
+    <string name="access_tile_not_found">找不到熱點圖塊。請將它移到快速設定第一頁，再重試。</string>
+    <string name="shizuku_open">開啟 Shizuku</string>
+    <string name="shizuku_authorize">授權 Shizuku</string>
 </resources>

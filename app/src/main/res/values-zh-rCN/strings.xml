@@ -38,8 +38,8 @@
     <string name="apply">应用</string>
     <string name="cancel">取消</string>
     <string name="retry">重试</string>
-    <string name="error_shizuku">请启动 Shizuku，然后点按“重试”开启热点。</string>
-    <string name="error_permission">请在 Shizuku 中授权热点启动器，然后点按“重试”。</string>
+    <string name="error_shizuku">请先启动 Shizuku，再使用此控制方式。</string>
+    <string name="error_permission">请在 Shizuku 中授权热点启动器，以使用此控制方式。</string>
     <string name="error_start">无法开启热点。请重试或打开系统热点设置。</string>
     <string name="error_start_code">无法开启热点（Android 错误 %1$d）。</string>
     <string name="error_stop">无法确认热点已关闭。请检查 Shizuku 授权，或在系统设置中关闭热点。</string>
@@ -79,9 +79,16 @@
     <string name="access_next">下一步</string>
     <string name="access_done">完成设置</string>
     <string name="access_unlock">请解锁屏幕后重试。</string>
-    <string name="access_error_start">无法确认热点已打开。请确认热点磁贴位于快捷设置的第一页。</string>
+    <string name="access_error_start">等待热点开启超时。请重试，或在系统热点设置中确认。</string>
     <string name="access_error_stop">无法确认热点已关闭。请在解锁后重试，或在系统热点设置中关闭。</string>
     <string name="timer_expired">倒计时已结束，尚未确认热点已关闭。</string>
     <string name="custom_selected">自定义 · %1$d 小时 %2$d 分</string>
     <string name="access_timer_turns_off">倒计时结束且屏幕已解锁时，应用会尝试关闭热点。</string>
+    <string name="access_confirm_wifi">请在三星对话框中点击「关闭」，关闭 Wi-Fi 后继续。</string>
+    <string name="access_waiting_confirmation">等待确认是否关闭 Wi-Fi</string>
+    <string name="access_confirmation_timeout">等待 Wi-Fi 确认超时。请在系统热点设置中确认状态。</string>
+    <string name="access_start_cancelled">已取消开启热点。</string>
+    <string name="access_tile_not_found">未找到热点图块。请将其移到快捷设置的第一页，然后重试。</string>
+    <string name="shizuku_open">打开 Shizuku</string>
+    <string name="shizuku_authorize">授权 Shizuku</string>
 </resources>

@@ -128,6 +128,8 @@ class MainActivity : AppCompatActivity() {
                     onLanguage = ::setLanguage,
                     onPower = controller::requestPower,
                     onMode = controller::setMode,
+                    onShizukuPermission = controller::requestShizukuPermission,
+                    openShizuku = ::openShizuku,
                     onConsent = controller::acceptAccessibility,
                     onSetupDone = controller::finishSetup,
                     openAccessibility = { openIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
@@ -173,6 +175,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openShizuku() {
+        val manager = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+        val guide = Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/guide/setup/"))
+        if (manager == null) openIntent(guide) else openIntent(manager, guide)
+    }
+
     private fun openSystemHotspot() = openIntent(
         Intent("android.settings.TETHER_SETTINGS"),
         Intent(Settings.ACTION_WIRELESS_SETTINGS),
@@ -214,6 +222,8 @@ private fun AppScreen(
     onLanguage: (String) -> Unit,
     onPower: (Boolean) -> Unit,
     onMode: (ControlMode) -> Unit,
+    onShizukuPermission: () -> Unit,
+    openShizuku: () -> Unit,
     onConsent: () -> Unit,
     onSetupDone: () -> Unit,
     openAccessibility: () -> Unit,
@@ -224,9 +234,7 @@ private fun AppScreen(
     openAlarms: () -> Unit,
     openLink: (String) -> Unit
 ) {
-    var page by rememberSaveable {
-        mutableStateOf(if (state.mode == ControlMode.ACCESSIBILITY && !state.setupComplete) Page.SETUP else Page.HOTSPOT)
-    }
+    var page by rememberSaveable { mutableStateOf(Page.HOTSPOT) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val selectPage: (Page) -> Unit = {
@@ -269,12 +277,11 @@ private fun AppScreen(
                     ) {
                         when (page) {
                             Page.HOTSPOT -> HotspotScreen(
-                                state, onPower, onRetry, onDuration, openSystemHotspot, openAlarms
+                                state, onPower, onMode, onShizukuPermission, openShizuku,
+                                onRetry, onDuration, openSystemHotspot, openAlarms
                             ) { page = Page.SETUP }
                             Page.SETTINGS -> {
-                                Choice(R.string.mode_label, state.mode.name, ControlMode.entries.map {
-                                    it.name to it.label()
-                                }, enabled = state.busy == null) { onMode(ControlMode.valueOf(it)) }
+                                ControlModeChoice(state, onMode)
                                 if (state.mode == ControlMode.ACCESSIBILITY) {
                                     Text(stringResource(if (state.accessConnected) R.string.access_connected else R.string.access_disconnected))
                                     OutlinedButton(onClick = { page = Page.SETUP }, modifier = Modifier.fillMaxWidth()) {
@@ -311,7 +318,7 @@ private fun AppScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
         BackHandler(page != Page.HOTSPOT && (wide || !drawer.isOpen)) {
-            page = if (page == Page.SETUP) Page.SETTINGS else Page.HOTSPOT
+            page = Page.HOTSPOT
         }
         if (wide) {
             PermanentNavigationDrawer(
@@ -341,6 +348,9 @@ private fun ApState.label(): Int = when (this) {
 private fun HotspotScreen(
     state: HotspotUiState,
     onPower: (Boolean) -> Unit,
+    onMode: (ControlMode) -> Unit,
+    onShizukuPermission: () -> Unit,
+    openShizuku: () -> Unit,
     onRetry: () -> Unit,
     onDuration: (Int, Boolean) -> Unit,
     openSystemHotspot: () -> Unit,
@@ -352,14 +362,22 @@ private fun HotspotScreen(
     val transition = state.busy ?: state.hotspot
     val busy = transition == ApState.STARTING || transition == ApState.STOPPING
     val needsSetup = state.mode == ControlMode.ACCESSIBILITY && (!state.setupComplete || !state.accessConnected)
+    val needsShizuku = state.mode == ControlMode.SHIZUKU && state.shizukuStatus != ShizukuStatus.READY
+    val startShizuku = state.shizukuStatus == ShizukuStatus.OFFLINE || state.error == HotspotError.PERMISSION
+    val onPrimary: () -> Unit = when {
+        needsSetup -> openSetup
+        needsShizuku && startShizuku -> openShizuku
+        needsShizuku -> onShizukuPermission
+        else -> { { onPower(!enabled) } }
+    }
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Button(
-            onClick = { if (needsSetup) openSetup() else onPower(!enabled) },
-            enabled = !busy,
+            onClick = onPrimary,
+            enabled = !busy && !state.permissionPending,
             shape = CircleShape,
             colors = if (enabled) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
             modifier = Modifier.sizeIn(minWidth = 132.dp, minHeight = 104.dp)
@@ -368,20 +386,28 @@ private fun HotspotScreen(
                 Icon(painterResource(R.drawable.ic_power), contentDescription = null)
                 Text(stringResource(when {
                     needsSetup -> R.string.access_setup
+                    needsShizuku && startShizuku -> R.string.shizuku_open
+                    needsShizuku -> R.string.shizuku_authorize
                     enabled -> R.string.turn_off
                     else -> R.string.turn_on
                 }), textAlign = TextAlign.Center)
             }
         }
-        Text(stringResource(transition.label()), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-        Text(stringResource(state.mode.label()), style = MaterialTheme.typography.bodyMedium)
-        if (enabled) state.ssid?.let { Text(stringResource(R.string.ssid, it), textAlign = TextAlign.Center) }
-        if (transition == ApState.UNKNOWN && !needsSetup) {
+        Text(stringResource(state.statusLabel()), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        if (state.awaitingWifiConfirmation) Text(stringResource(R.string.access_confirm_wifi), textAlign = TextAlign.Center)
+        if (enabled && transition == ApState.ON) {
+            state.ssid?.let { Text(stringResource(R.string.ssid, it), textAlign = TextAlign.Center) }
+        }
+        if (transition == ApState.UNKNOWN && !needsSetup && !needsShizuku) {
             TextButton(onClick = { onPower(false) }) { Text(stringResource(R.string.turn_off)) }
         }
     }
 
-    ActionError(state, if (needsSetup) openSetup else onRetry, needsSetup)
+    ControlModeChoice(state, onMode)
+    if (needsShizuku && state.error == null) {
+        Text(stringResource(if (startShizuku) R.string.error_shizuku else R.string.error_permission))
+    }
+    ActionError(state, onRetry.takeUnless { needsSetup || needsShizuku })
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -423,14 +449,26 @@ private fun HotspotScreen(
     })
 }
 
+private fun HotspotUiState.statusLabel(): Int =
+    if (awaitingWifiConfirmation) R.string.access_waiting_confirmation else (busy ?: hotspot).label()
+
 @Composable
-private fun ActionError(state: HotspotUiState, retry: () -> Unit, openSetup: Boolean = false) {
+private fun ControlModeChoice(state: HotspotUiState, onMode: (ControlMode) -> Unit) {
+    Choice(R.string.mode_label, state.mode.name, ControlMode.entries.map { it.name to it.label() },
+        enabled = state.busy == null && !state.permissionPending) { onMode(ControlMode.valueOf(it)) }
+}
+
+@Composable
+private fun ActionError(state: HotspotUiState, retry: (() -> Unit)?) {
     val error = state.error ?: return
     val message = when (error) {
         HotspotError.ACCESSIBILITY -> stringResource(R.string.access_disconnected)
         HotspotError.UNLOCK -> stringResource(R.string.access_unlock)
         HotspotError.SHIZUKU -> stringResource(R.string.error_shizuku)
         HotspotError.PERMISSION -> stringResource(R.string.error_permission)
+        HotspotError.TILE_NOT_FOUND -> stringResource(R.string.access_tile_not_found)
+        HotspotError.CONFIRMATION_TIMEOUT -> stringResource(R.string.access_confirmation_timeout)
+        HotspotError.CANCELLED -> stringResource(R.string.access_start_cancelled)
         HotspotError.START -> state.errorCode?.let { stringResource(R.string.error_start_code, it) }
             ?: stringResource(if (state.mode == ControlMode.ACCESSIBILITY) R.string.access_error_start else R.string.error_start)
         HotspotError.STOP -> stringResource(
@@ -440,8 +478,10 @@ private fun ActionError(state: HotspotUiState, retry: () -> Unit, openSetup: Boo
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(message)
-            TextButton(onClick = retry, enabled = state.busy == null) {
-                Text(stringResource(if (openSetup) R.string.access_setup else R.string.retry))
+            if (retry != null) {
+                TextButton(onClick = retry, enabled = state.busy == null && !state.permissionPending) {
+                    Text(stringResource(R.string.retry))
+                }
             }
         }
     }
@@ -555,7 +595,8 @@ private fun AccessibilitySetup(
         }
         3 -> {
             Text(stringResource(R.string.access_test_help))
-            Text(stringResource((state.busy ?: state.hotspot).label()))
+            Text(stringResource(state.statusLabel()))
+            if (state.awaitingWifiConfirmation) Text(stringResource(R.string.access_confirm_wifi))
             if (!state.accessConnected) {
                 Text(stringResource(R.string.access_disconnected))
                 OutlinedButton(onClick = openAccessibility) { Text(stringResource(R.string.access_open_settings)) }
