@@ -8,3 +8,4 @@
 - Used the supplied teal-to-blue icon for the app and added a monochrome themed icon.
 - Added translation verification, timer unit tests, Android lint, and GitHub Releases for signed APKs and manually built AABs. The workflow uses GitHub-hosted runners because this repository has no assigned self-hosted runner.
 - Build run [46107084299](https://github.com/pulipulichen/Android-Hotspot-Launcher/actions/runs/46107084299) stopped at Install Android SDK on commit `29a1486`: `sdkmanager: command not found` (exit 127). CI now provisions the command-line tools and matching build tools before Gradle starts.
+- Runner build [46107188946](https://github.com/pulipulichen/Android-Hotspot-Launcher/actions/runs/46107188946) installed the SDK, then stopped during Gradle Wrapper verification on commit `7061906`. The expected checksum had extra digits. The wrapper now pins the verified SHA-256 of the official Gradle 8.13 binary release.
