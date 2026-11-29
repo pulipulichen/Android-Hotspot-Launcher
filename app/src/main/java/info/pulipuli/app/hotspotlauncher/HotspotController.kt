@@ -168,25 +168,33 @@ internal class HotspotController(context: Context) {
         if (!state.value.accessConnected || !state.value.accessConsent) return
         prefs.edit().putBoolean("setupComplete", true).apply()
         mutableState.update { it.copy(setupComplete = true) }
+        launchOrResume()
     }
 
     fun launchOrResume() = runAction {
         refresh()
-        val current = state.value
-        if (current.mode == ControlMode.ACCESSIBILITY && !current.setupComplete) return@runAction
-        if (current.deadline > 0 && current.deadline <= SystemClock.elapsedRealtime()) {
-            expireCurrent(current.deadline)
-            return@runAction
+        val initial = state.value
+        if (initial.mode == ControlMode.ACCESSIBILITY) {
+            if (!initial.setupComplete || !initial.accessConsent) return@runAction
+            // Android can reconnect the enabled service after a cold launch.
+            var attempts = 0
+            while (AccessibilityBackend.service == null && state.value.mode == ControlMode.ACCESSIBILITY &&
+                attempts++ < 20
+            ) {
+                delay(150)
+            }
+            refresh()
         }
+        val current = state.value
         requestedTarget = ApState.ON
         when (current.hotspot) {
             ApState.ON -> {
-                if (current.deadline == 0L) resetCountdown() else arm(current.deadline)
+                if (current.deadline <= SystemClock.elapsedRealtime()) resetCountdown() else arm(current.deadline)
                 clearError()
             }
             ApState.STARTING -> {
                 if (waitFor(ApState.ON)) {
-                    if (current.deadline == 0L) resetCountdown() else arm(current.deadline)
+                    if (current.deadline <= SystemClock.elapsedRealtime()) resetCountdown() else arm(current.deadline)
                     clearError()
                 } else showError(HotspotError.START)
             }

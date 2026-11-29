@@ -98,6 +98,7 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
     private val controller get() = (application as HotspotApplication).controller
+    private var pendingAutoStart = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -176,13 +177,13 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
-        if (savedInstanceState == null && intent.isLauncherIntent()) controller.launchOrResume()
+        pendingAutoStart = savedInstanceState == null && intent.isDirectLaunch()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.isLauncherIntent()) controller.launchOrResume()
+        if (intent.isDirectLaunch()) pendingAutoStart = true
     }
 
     override fun onResume() {
@@ -190,8 +191,21 @@ class MainActivity : AppCompatActivity() {
         controller.refresh()
     }
 
-    private fun Intent?.isLauncherIntent() =
-        this?.action == Intent.ACTION_MAIN && hasCategory(Intent.CATEGORY_LAUNCHER)
+    override fun onPostResume() {
+        super.onPostResume()
+        // Consume a launch only once, after the Activity is visible. Ordinary
+        // resumes (including returning from Quick Settings) must not start it.
+        if (pendingAutoStart) {
+            pendingAutoStart = false
+            controller.launchOrResume()
+        }
+    }
+
+    private fun Intent?.isDirectLaunch(): Boolean {
+        if (this == null || flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+        return action == Intent.ACTION_MAIN ||
+            (action == null && component?.className == MainActivity::class.java.name)
+    }
 
     private fun appLanguage(): String = if (Build.VERSION.SDK_INT >= 33) {
         getSystemService(LocaleManager::class.java)!!.applicationLocales[0]?.toLanguageTag().orEmpty()

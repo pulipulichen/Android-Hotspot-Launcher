@@ -20,8 +20,8 @@ android {
         applicationId = "info.pulipuli.app.hotspotlauncher"
         minSdk = 30
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "0.2.4"
         resourceConfigurations += listOf("en", "zh-rTW", "zh-rCN", "ja")
     }
 
