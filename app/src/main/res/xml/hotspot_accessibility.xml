@@ -7,4 +7,4 @@
     android:description="@string/access_disclosure"
     android:isAccessibilityTool="false"
     android:notificationTimeout="100"
-    android:packageNames="com.android.systemui" />
+    android:packageNames="com.android.systemui,com.android.settings" />

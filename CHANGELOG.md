@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 · 0.2.3
+
+- Recognize Samsung's Wi-Fi confirmation in System UI or Settings. With per-attempt permission, confirm using the button label and its accessible action or a tap within the verified button bounds.
+
 ## 2026-11-28 · 0.2.2
 
 - Detect the Samsung Wi-Fi confirmation in its System UI window. Confirm it automatically only after the user grants permission for that attempt, or wait for manual confirmation.

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Application ID and Gradle namespace | `info.pulipuli.app.hotspotlauncher` |
-| Version | 0.2.2, version code 4 |
+| Version | 0.2.3, version code 5 |
 | Android SDK | Minimum 30, compile and target 36 |
 | Category and default language | Tools, English (United States) |
 | Locales | en-US, zh-TW, zh-CN, ja-JP |

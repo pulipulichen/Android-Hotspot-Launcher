@@ -10,7 +10,9 @@ class QuickSettingsStateTest {
     fun recognizesSamsungWifiConfirmationInEnglishAndTraditionalChinese() {
         assertTrue(isWifiConfirmationTitle("關閉 Wi-Fi 嗎？"))
         assertTrue(isWifiConfirmationMessage("若要使用行動無線基地台，需關閉 Wi-Fi。"))
+        assertTrue(isWifiConfirmationMessage("若要使用行動 Wi‑Fi 熱點，需關閉 Wi-Fi。"))
         assertTrue(isWifiConfirmationTitle("Turn off Wi‑Fi?"))
+        assertTrue(isWifiConfirmationTitle("Turn off\u00a0Wi‑Fi?"))
         assertTrue(isWifiConfirmationMessage("To use Mobile Hotspot, you need to turn off Wi-Fi."))
     }
 

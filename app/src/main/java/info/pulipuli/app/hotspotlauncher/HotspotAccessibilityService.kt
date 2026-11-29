@@ -69,7 +69,7 @@ class HotspotAccessibilityService : AccessibilityService() {
             windowChanged.trySend(Unit)
             return
         }
-        if (event.packageName?.toString() != SYSTEM_UI) return
+        if (event.packageName?.toString() !in HOTSPOT_DIALOG_PACKAGES) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> windowChanged.trySend(Unit)
@@ -108,9 +108,9 @@ class HotspotAccessibilityService : AccessibilityService() {
         val panelWindows = mutableSetOf<Int>()
         var clicked = false
         var awaitingConfirmation = false
-        var confirmAttemptedAt: Long? = null
+        var confirmDispatched = false
         var prompted = false
-        var confirmationDeadline = 0L
+        var confirmationStartedAt: Long? = null
         var previous = ApState.UNKNOWN
         val started = SystemClock.elapsedRealtime()
         var stableSince = started
@@ -123,31 +123,21 @@ class HotspotAccessibilityService : AccessibilityService() {
                 val now = SystemClock.elapsedRealtime()
                 val root = activeSystemUiRoot()
                 val dialog = if (clicked && target == ApState.ON && isSamsung()) {
-                    wifiConfirmation(root)
+                    wifiConfirmation()
                 } else null
                 if (dialog != null) {
-                    if (confirmationDeadline == 0L) confirmationDeadline = now + CONFIRMATION_TIMEOUT
-                    if (now >= confirmationDeadline) return AccessibilityResult.CONFIRMATION_TIMEOUT
+                    val confirmationStarted = confirmationStartedAt ?: now.also { confirmationStartedAt = it }
+                    val confirmationElapsed = now - confirmationStarted
+                    if (confirmationElapsed >= CONFIRMATION_TIMEOUT) return AccessibilityResult.CONFIRMATION_TIMEOUT
                     confirmationWindowId = dialog.windowId
                     if (!awaitingConfirmation) {
                         awaitingConfirmation = true
                         onConfirmation(true)
                     }
-                    if (allowWifiOff && confirmAttemptedAt == null && stillRequested() && canOperate()) {
-                        val button = dialog.confirm
-                        if (button != null && button.refresh() && button.windowId == dialog.windowId &&
-                            button.isWifiConfirmButton()
-                        ) {
-                            confirmAttemptedAt = now
-                            if (!button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                                prompted = true
-                                showConfirmationPrompt()
-                            }
-                        }
+                    if (allowWifiOff && !confirmDispatched && stillRequested() && canOperate()) {
+                        confirmDispatched = confirmWifiOff(dialog)
                     }
-                    if (!prompted && (!allowWifiOff || dialog.confirm == null ||
-                            confirmAttemptedAt?.let { now - it >= EXPANSION_DELAY } == true)
-                    ) {
+                    if (!prompted && (!allowWifiOff || confirmationElapsed >= CONFIRMATION_PROMPT_DELAY)) {
                         prompted = true
                         showConfirmationPrompt()
                     }
@@ -179,7 +169,11 @@ class HotspotAccessibilityService : AccessibilityService() {
                                 return AccessibilityResult.STATUS_TIMEOUT
                             }
                             clicked = true
-                            deadline = now + STATE_TIMEOUT
+                            deadline = now + if (target == ApState.ON && isSamsung()) {
+                                SAMSUNG_START_TIMEOUT
+                            } else {
+                                STATE_TIMEOUT
+                            }
                             previous = ApState.UNKNOWN
                         }
                     } else if (!clicked && tile == null && panel?.expanded != true &&
@@ -269,7 +263,7 @@ class HotspotAccessibilityService : AccessibilityService() {
     private suspend fun closeOwnedShade(panelWindows: Set<Int>) {
         if (!canOperate()) return
         val root = activeSystemUiRoot() ?: return
-        if (isSamsung() && wifiConfirmation(root) != null) return
+        if (isSamsung() && wifiConfirmation() != null) return
         val panel = root.quickSettingsPanel() ?: return
         if (panelWindows.isNotEmpty() && panel.node.windowId !in panelWindows) return
         if (Build.VERSION.SDK_INT >= 31 && performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)) {
@@ -287,47 +281,94 @@ class HotspotAccessibilityService : AccessibilityService() {
         }
     }
 
-    private data class WifiConfirmation(val windowId: Int, val confirm: AccessibilityNodeInfo?)
+    private data class WifiConfirmation(
+        val windowId: Int,
+        val confirm: AccessibilityNodeInfo? = null,
+        val cancel: AccessibilityNodeInfo? = null,
+        val foreground: Boolean = false
+    )
 
-    private fun wifiConfirmation(active: AccessibilityNodeInfo?): WifiConfirmation? {
-        // One UI can expose the dialog in a separate interactive window above the shade.
-        val foreground = windows.asSequence()
-            .filter { it.isActive || it.isFocused }
-            .filter { it.type == AccessibilityWindowInfo.TYPE_SYSTEM || it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-            .maxByOrNull { it.layer }
-        val dialogRoot = foreground?.root?.takeIf { it.packageName?.toString() == SYSTEM_UI }
-        dialogRoot?.wifiConfirmation(canClick = true)?.let { return it }
-        return active?.wifiConfirmation(canClick = foreground == null || active.windowId == foreground.id)
+    private fun wifiConfirmation(): WifiConfirmation? {
+        // The separate Samsung dialog can appear above the shade before it receives focus.
+        val candidates = windows.filter {
+            it.type == AccessibilityWindowInfo.TYPE_SYSTEM || it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        }.sortedByDescending { it.layer }
+        val active = rootInActiveWindow
+        val foreground = candidates.firstOrNull { it.isActive || it.isFocused || it.id == active?.windowId }
+        for (window in candidates) {
+            if (foreground != null && window.layer < foreground.layer) break
+            val root = window.root ?: continue
+            root.wifiConfirmation(foreground = window.id == foreground?.id)?.let { return it }
+        }
+        if (active == null) return null
+        if (foreground != null && active.windowId != foreground.id) return null
+        return active.wifiConfirmation(foreground = true)
     }
 
-    private fun AccessibilityNodeInfo.wifiConfirmation(canClick: Boolean): WifiConfirmation? {
+    private fun AccessibilityNodeInfo.wifiConfirmation(foreground: Boolean): WifiConfirmation? {
+        if (packageName?.toString() !in HOTSPOT_DIALOG_PACKAGES) return null
         val nodes = visibleNodes().toList()
-        val title = nodes.firstOrNull {
-            isWifiConfirmationTitle(it.text) || isWifiConfirmationTitle(it.contentDescription)
-        } ?: return null
-        // Keep the buttons and the Wi-Fi text in the same dialog subtree.
+        val title = nodes.firstOrNull { it.hasLabel(::isWifiConfirmationTitle) } ?: return null
         var recognized = false
         for (container in generateSequence(title) { it.parent }) {
             val content = container.visibleNodes().toList()
-            val message = content.any {
-                isWifiConfirmationMessage(it.text) || isWifiConfirmationMessage(it.contentDescription)
+            if (content.none { it.hasLabel(::isWifiConfirmationMessage) }) continue
+            recognized = true
+            val confirmLabels = content.filter { it.isEnabled && it.hasLabel(::isWifiConfirmationAction) }
+            val confirm = confirmLabels.singleOrNull { it.resourceName() in CONFIRM_BUTTON_IDS }
+                ?: confirmLabels.singleOrNull { it.hasClickAction() }
+                ?: confirmLabels.singleOrNull()
+            val cancelLabels = content.filter { it.isEnabled && it.isCancelButton() }
+            val cancel = cancelLabels.singleOrNull { it.viewIdResourceName == "android:id/button2" }
+                ?: cancelLabels.singleOrNull { it.hasClickAction() }
+                ?: cancelLabels.singleOrNull()
+            if (confirm != null && cancel != null && confirm != cancel) {
+                return WifiConfirmation(windowId, confirm, cancel, foreground)
             }
-            val confirm = content.singleOrNull { it.isWifiConfirmButton() }
-            val cancel = content.any { it.hasClickAction() && it.isCancelButton() }
-            if (message && confirm != null && cancel && canClick) return WifiConfirmation(windowId, confirm)
-            recognized = recognized || message || confirm != null && cancel
         }
-        return if (recognized) WifiConfirmation(windowId, null) else null
+        return if (recognized) WifiConfirmation(windowId) else null
     }
 
-    private fun AccessibilityNodeInfo.isWifiConfirmButton(): Boolean =
-        packageName?.toString() == SYSTEM_UI && isVisibleToUser && isEnabled && hasClickAction() &&
-            resourceName() in CONFIRM_BUTTON_IDS &&
-            listOf(text, contentDescription).any { isWifiConfirmationAction(it) }
+    private fun confirmWifiOff(dialog: WifiConfirmation): Boolean {
+        if (!dialog.foreground) return false
+        val confirm = dialog.confirm ?: return false
+        val cancel = dialog.cancel ?: return false
+        if (!confirm.refresh() || confirm.windowId != dialog.windowId || !confirm.isVisibleToUser ||
+            !confirm.isEnabled || confirm.packageName?.toString() !in HOTSPOT_DIALOG_PACKAGES ||
+            !confirm.hasLabel(::isWifiConfirmationAction) || confirm.isCancelButton()
+        ) return false
+        if (!cancel.refresh() || !cancel.isVisibleToUser || cancel.windowId != dialog.windowId ||
+            !cancel.isCancelButton()
+        ) return false
+
+        // Some One UI layouts attach the click action to the label's parent.
+        val cancelBranch = generateSequence(cancel) { it.parent }.toSet()
+        val clickTarget = generateSequence(confirm) { it.parent }.take(3)
+            .takeWhile { it !in cancelBranch && !it.isCancelButton() }
+            .firstOrNull { it.isVisibleToUser && it.isEnabled && it.hasClickAction() }
+        if (clickTarget?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return true
+
+        // Fall back to a tap only when the identified button is in the foreground window.
+        val bounds = Rect().also(confirm::getBoundsInScreen)
+        val x = bounds.centerX()
+        val y = bounds.centerY()
+        if (bounds.isEmpty || Rect().also(cancel::getBoundsInScreen).contains(x, y)) return false
+        val currentWindows = windows
+        val window = currentWindows.firstOrNull { it.id == dialog.windowId } ?: return false
+        if (!(window.isActive || window.isFocused) || !Rect().also(window::getBoundsInScreen).contains(x, y) ||
+            currentWindows.any { it.layer > window.layer && Rect().also(it::getBoundsInScreen).contains(x, y) }
+        ) return false
+        val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+        val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 80)).build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    private fun AccessibilityNodeInfo.hasLabel(matches: (CharSequence?) -> Boolean): Boolean =
+        matches(text) || matches(contentDescription)
 
     private fun AccessibilityNodeInfo.isCancelButton(): Boolean =
         viewIdResourceName == "android:id/button2" ||
-            listOf(text, contentDescription).any { normalizeDialogText(it) in CANCEL_LABELS }
+            hasLabel { normalizeDialogText(it) in CANCEL_LABELS }
 
     private fun AccessibilityNodeInfo.hasClickAction() = isClickable &&
         actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
@@ -402,10 +443,13 @@ class HotspotAccessibilityService : AccessibilityService() {
 
     private companion object {
         const val SYSTEM_UI = "com.android.systemui"
+        val HOTSPOT_DIALOG_PACKAGES = setOf(SYSTEM_UI, "com.android.settings")
         const val POLL_INTERVAL = 175L
         const val TILE_VERIFICATION = 525L
         const val STATE_TIMEOUT = 6_000L
+        const val SAMSUNG_START_TIMEOUT = 12_000L
         const val CONFIRMATION_TIMEOUT = 30_000L
+        const val CONFIRMATION_PROMPT_DELAY = 900L
         val CANCEL_LABELS = setOf("cancel", "取消", "キャンセル")
         const val EXPANSION_DELAY = 900L
         const val SHADE_ANIMATION = 450L
@@ -448,22 +492,26 @@ internal fun reconcileQuickSettingsState(system: ApState, tile: ApState): ApStat
     else -> ApState.UNKNOWN
 }
 
-internal fun normalizeDialogText(text: CharSequence?): String = text?.toString().orEmpty()
-    .lowercase(Locale.ROOT).replace(Regex("[\\s\\p{Pd}]+"), "").trimEnd('?', '？', '.', '。')
+private val dialogTextSeparators = Regex("[\\s\\p{Z}\\p{Pd}]+")
 
-internal fun isWifiConfirmationTitle(text: CharSequence?): Boolean =
-    normalizeDialogText(text) in setOf(
-        "turnoffwifi", "turnwifioff", "關閉wifi嗎", "是否關閉wifi", "关闭wifi吗", "关闭wlan吗", "wifiをオフにしますか"
-    )
+internal fun normalizeDialogText(text: CharSequence?): String = text?.toString().orEmpty()
+    .lowercase(Locale.ROOT).replace(dialogTextSeparators, "").trimEnd('?', '？', '.', '。')
+
+internal fun isWifiConfirmationTitle(text: CharSequence?): Boolean = when (normalizeDialogText(text)) {
+    "turnoffwifi", "turnwifioff", "關閉wifi嗎", "是否關閉wifi",
+    "关闭wifi吗", "关闭wlan吗", "wifiをオフにしますか" -> true
+    else -> false
+}
 
 internal fun isWifiConfirmationMessage(text: CharSequence?): Boolean {
     val message = normalizeDialogText(text)
     return listOf("wifi", "wlan").any { it in message } &&
-        listOf("mobilehotspot", "行動無線基地台", "行動熱點", "行動 Wi-Fi 熱點", "行動數據分享", "移动热点", "便携式热点", "モバイルホットスポット").any { it in message } &&
+        listOf("mobilehotspot", "行動無線基地台", "行動熱點", "行動wifi熱點", "行動數據分享", "移动热点", "便携式热点", "モバイルホットスポット").any { it in message } &&
         listOf("turnoff", "turnedoff", "關閉", "关闭", "オフ").any { it in message }
 }
 
-internal fun isWifiConfirmationAction(text: CharSequence?): Boolean =
-    normalizeDialogText(text) in setOf(
-        "turnoff", "turnoffwifi", "關閉", "關閉wifi", "关闭", "关闭wifi", "关闭wlan", "オフにする"
-    )
+internal fun isWifiConfirmationAction(text: CharSequence?): Boolean = when (normalizeDialogText(text)) {
+    "turnoff", "turnoffwifi", "關閉", "關閉wifi",
+    "关闭", "关闭wifi", "关闭wlan", "オフにする" -> true
+    else -> false
+}
