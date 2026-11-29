@@ -205,9 +205,9 @@ internal class HotspotController(context: Context) {
         }
     }
 
-    fun requestPower(on: Boolean, allowWifiOff: Boolean = false) = runAction {
+    fun requestPower(on: Boolean) = runAction {
         refresh()
-        if (on) start(allowWifiOff) else stop()
+        if (on) start() else stop()
     }
 
     fun requestShizukuPermission() = runAction {
@@ -266,7 +266,7 @@ internal class HotspotController(context: Context) {
         }
     }
 
-    private suspend fun start(allowWifiOff: Boolean = false) {
+    private suspend fun start() {
         requestedTarget = ApState.ON
         clearError()
         if (state.value.hotspot == ApState.ON) {
@@ -275,7 +275,7 @@ internal class HotspotController(context: Context) {
         }
         mutableState.update { it.copy(busy = ApState.STARTING) }
         if (state.value.mode == ControlMode.ACCESSIBILITY) {
-            if (setViaAccessibility(ApState.ON, allowWifiOff = allowWifiOff)) {
+            if (setViaAccessibility(ApState.ON, allowWifiOff = true)) {
                 if (state.value.deadline == 0L) resetCountdown()
             } else if (state.value.error == null) {
                 showError(HotspotError.START)

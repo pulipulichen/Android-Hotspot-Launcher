@@ -10,7 +10,7 @@ Open Hotspot Launcher to turn on Android's internet-sharing Wi-Fi hotspot on sup
 
 1. Download `Hotspot-Launcher-<version>.apk` from [GitHub Releases](https://github.com/pulipulichen/Android-Hotspot-Launcher/releases). Android 11 or later is required.
 2. Choose **Accessibility** on the home screen and complete **Accessibility setup**. Review the permission disclosure, enable Hotspot Launcher in Android accessibility settings, and place **Hotspot** or **Mobile Hotspot** on the first page of Quick Settings. If Android restricts a sideloaded install, follow the instructions in the setup screen.
-3. Test turning the hotspot on and off with the screen unlocked. For a manual start on Samsung with Wi-Fi on, you can authorize the app to confirm the Wi-Fi prompt for that request. When launching the app directly, tap **Turn off** in the system dialog if it appears. On compatible devices, subsequent launches enable the hotspot. The app keeps an already-on hotspot on. Use **Retry** or **System hotspot settings** if control fails.
+3. Test turning the hotspot on and off with the screen unlocked. On Samsung, starting the hotspot may disconnect Wi-Fi. After Accessibility setup, opening the app or requesting hotspot activation allows it to confirm the recognized Samsung Wi-Fi-off dialog automatically. If the dialog cannot be recognized or operated, confirm it manually. On compatible devices, subsequent launches enable the hotspot. The app keeps an already-on hotspot on. Use **Retry** or **System hotspot settings** if control fails.
 4. Choose a shutoff time. The initial duration is four hours. Custom times range from 1 minute to 24 hours. Unlimited keeps the hotspot on. The next session uses the last saved choice.
 5. Allow **Alarms & reminders** on Android 12+ for more precise background shutoff. Accessibility mode attempts shutoff only with the screen on and unlocked. If the timer expires without confirmed shutoff, the app displays that outcome and lets you retry.
 
@@ -28,7 +28,7 @@ Use Java 17, Python 3 and Android SDK Platform 36. Use `./gradlew :app:assembleD
 
 1. 到 [GitHub Releases](https://github.com/pulipulichen/Android-Hotspot-Launcher/releases) 下載並安裝 `Hotspot-Launcher-<version>.apk`。需要 Android 11 以上。
 2. 在首頁選擇「無障礙」，完成「無障礙設定」。閱讀用途說明並同意，在 Android 無障礙設定啟用熱點啟動器，再將「行動無線基地台」或「行動熱點」移到快速設定第一頁。若側載後遇到受限設定，請依照精靈提示操作。
-3. 螢幕亮起且已解鎖時，先測試開啟與關閉。若在 Samsung 手機上手動開啟熱點且 Wi-Fi 已開啟，可允許 App 代為確認這一次的 Wi-Fi 關閉提示。直接啟動 App 時，若出現系統確認框，請點選「關閉」。相容裝置之後打開 App 即可開啟熱點，已開啟的熱點會保持開啟。若失敗，可以重試或到系統熱點設定手動操作。
+3. 螢幕亮起且已解鎖時，先測試開啟與關閉。Samsung 手機開啟熱點時可能會中斷 Wi-Fi 連線。完成無障礙設定後，直接啟動 App 或要求開啟熱點時，App 會自動確認已辨識的 Samsung Wi-Fi 關閉提示。若無法辨識或操作該提示，請手動確認。相容裝置之後打開 App 即可開啟熱點，已開啟的熱點會保持開啟。若失敗，可以重試或到系統熱點設定手動操作。
 4. 倒數預設為 **4 小時**，可選預設、自訂 1 分鐘到 24 小時，或不限時間。下次啟動沿用上次選擇。
 5. Android 12 以上可授予「鬧鐘和提醒」權限。無障礙模式僅在螢幕亮起且已解鎖時嘗試關閉熱點。若倒數到期但無法確認熱點已關閉，畫面會明確提示並提供重試。
 

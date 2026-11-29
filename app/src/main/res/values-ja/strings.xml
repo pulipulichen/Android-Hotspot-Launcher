@@ -63,7 +63,7 @@
     <string name="mode_shizuku">Shizuku</string>
     <string name="access_setup">ユーザー補助の設定</string>
     <string name="access_consent_title">テザリングの操作を許可</string>
-    <string name="access_disclosure">Hotspot Launcher は Android のユーザー補助機能を使い、アプリの起動時、切り替えの操作時、タイマーの終了時にクイック設定のホットスポットタイルを読み取って操作します。クイック設定パネルの開閉と、操作ごとの許可を得た場合に Samsung の Wi-Fi 確認画面の操作も行います。画面の内容は保存または送信されません。Android のユーザー補助設定でサービスをオフにできます。</string>
+    <string name="access_disclosure">Hotspot Launcher は Android のユーザー補助機能を使い、アプリの起動時、切り替えの操作時、タイマーの終了時にクイック設定のホットスポットタイルを読み取って操作します。クイック設定パネルの開閉と、アプリ起動時やテザリングの開始操作時に、認識した Samsung の Wi-Fi オフ確認画面を自動で操作します（Wi-Fi 接続が切断される場合があります）。画面の内容は保存または送信されません。Android のユーザー補助設定でサービスをオフにできます。</string>
     <string name="access_agree">同意する</string>
     <string name="access_service_title">サービスを有効にする</string>
     <string name="access_connected">ユーザー補助サービスに接続済み</string>
@@ -92,8 +92,4 @@
     <string name="shizuku_open">Shizuku を開く</string>
     <string name="shizuku_authorize">Shizuku の権限を許可</string>
     <string name="access_panel_not_opened">クイック設定を開けませんでした。ロックを解除して再試行してください。</string>
-    <string name="access_allow_wifi_off_title">今回の操作で Wi-Fi をオフにしてもよろしいですか？</string>
-    <string name="access_allow_wifi_off_message">Samsung 端末では、モバイルホットスポットをオンにする際に Wi-Fi をオフにする必要がある場合があります。今回に限り、Hotspot Launcher がシステムの確認画面を操作することを許可します。</string>
-    <string name="access_allow_wifi_off_action">許可してオンにする</string>
-    <string name="access_confirm_manually">手動で確認</string>
 </resources>

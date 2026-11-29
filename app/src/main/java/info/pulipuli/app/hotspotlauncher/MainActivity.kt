@@ -4,7 +4,6 @@ import android.app.LocaleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
@@ -120,37 +119,7 @@ class MainActivity : AppCompatActivity() {
             }
             MaterialTheme(colorScheme = colors) {
                 val state by controller.state.collectAsStateWithLifecycle()
-                var askToTurnOffWifi by remember { mutableStateOf(false) }
-                val requestPower: (Boolean) -> Unit = { on ->
-                    val current = controller.state.value
-                    if (on && current.mode == ControlMode.ACCESSIBILITY && current.accessConnected &&
-                        current.hotspot != ApState.ON && isSamsung() &&
-                        context.applicationContext.getSystemService(WifiManager::class.java)?.isWifiEnabled == true
-                    ) {
-                        askToTurnOffWifi = true
-                    } else {
-                        controller.requestPower(on)
-                    }
-                }
-                if (askToTurnOffWifi) {
-                    AlertDialog(
-                        onDismissRequest = { askToTurnOffWifi = false },
-                        title = { Text(stringResource(R.string.access_allow_wifi_off_title)) },
-                        text = { Text(stringResource(R.string.access_allow_wifi_off_message)) },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                askToTurnOffWifi = false
-                                controller.requestPower(on = true, allowWifiOff = true)
-                            }) { Text(stringResource(R.string.access_allow_wifi_off_action)) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = {
-                                askToTurnOffWifi = false
-                                controller.requestPower(on = true)
-                            }) { Text(stringResource(R.string.access_confirm_manually)) }
-                        }
-                    )
-                }
+                val requestPower: (Boolean) -> Unit = { on -> controller.requestPower(on) }
                 AppScreen(
                     state, theme,
                     onTheme = {
