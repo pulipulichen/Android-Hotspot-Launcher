@@ -34,6 +34,17 @@ class QuickSettingsStateTest {
     }
 
     @Test
+    fun identifiesDebuggingControlsWithoutConfusingHotspotLabels() {
+        listOf("USB debugging", "Allow USB debugging?", "Wireless debugging", "adb_enabled",
+            "USB 偵錯", "USB 除錯", "USB 調試", "USB 调试", "無線偵錯", "USB デバッグ").forEach {
+            assertTrue(it, isDebuggingLabel(it))
+        }
+        listOf("Mobile Hotspot", "行動無線基地台", "Turn off Wi-Fi?", "USB tethering").forEach {
+            assertFalse(it, isDebuggingLabel(it))
+        }
+    }
+
+    @Test
     fun stateIsUnknownWhenSystemAndTileDisagreeOrTheRadioIsTransitioning() {
         assertEquals(ApState.UNKNOWN, reconcileQuickSettingsState(ApState.ON, ApState.OFF))
         assertEquals(ApState.UNKNOWN, reconcileQuickSettingsState(ApState.OFF, ApState.ON))

@@ -199,9 +199,9 @@ internal class HotspotController(context: Context) {
                 } else showError(HotspotError.START)
             }
             ApState.STOPPING -> {
-                if (waitFor(ApState.OFF)) start() else showError(HotspotError.START)
+                if (waitFor(ApState.OFF)) start(allowShizukuPrompt = false) else showError(HotspotError.START)
             }
-            else -> start()
+            else -> start(allowShizukuPrompt = false)
         }
     }
 
@@ -266,7 +266,7 @@ internal class HotspotController(context: Context) {
         }
     }
 
-    private suspend fun start() {
+    private suspend fun start(allowShizukuPrompt: Boolean = true) {
         requestedTarget = ApState.ON
         clearError()
         if (state.value.hotspot == ApState.ON) {
@@ -282,7 +282,7 @@ internal class HotspotController(context: Context) {
             }
             return
         }
-        if (!authorizeShizuku(ApState.ON)) return
+        if (!authorizeShizuku(ApState.ON, allowPrompt = allowShizukuPrompt)) return
         val result = shizuku.start()
         if (((result == 0 || result == null) && waitFor(ApState.ON)) || state.value.hotspot == ApState.ON) {
             resetCountdown()
@@ -368,7 +368,7 @@ internal class HotspotController(context: Context) {
         return false
     }
 
-    private suspend fun authorizeShizuku(target: ApState?, automatic: Boolean = false): Boolean {
+    private suspend fun authorizeShizuku(target: ApState?, automatic: Boolean = false, allowPrompt: Boolean = true): Boolean {
         repeat(10) {
             if (!Shizuku.pingBinder()) delay(150)
         }
@@ -377,7 +377,7 @@ internal class HotspotController(context: Context) {
             return false
         }
         if (isAuthorized()) return true
-        if (automatic || target != null && Shizuku.shouldShowRequestPermissionRationale()) {
+        if (!allowPrompt || automatic || target != null && Shizuku.shouldShowRequestPermissionRationale()) {
             showError(if (automatic) HotspotError.STOP else HotspotError.PERMISSION)
             return false
         }

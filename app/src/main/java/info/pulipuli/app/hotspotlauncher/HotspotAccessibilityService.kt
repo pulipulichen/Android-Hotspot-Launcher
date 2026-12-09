@@ -163,6 +163,7 @@ class HotspotAccessibilityService : AccessibilityService() {
                         current != target && stableFor >= POLL_INTERVAL && canOperate() && stillRequested()
                     ) {
                         if (tile.refresh() && tile.isEnabled && tile.isClickable && !tile.isUnavailable() &&
+                            tile.isSafeHotspotControl() &&
                             reconcileQuickSettingsState(queryState(), tile.hotspotState()) == current
                         ) {
                             if (!tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
@@ -312,6 +313,7 @@ class HotspotAccessibilityService : AccessibilityService() {
         var recognized = false
         for (container in generateSequence(title) { it.parent }) {
             val content = container.visibleNodes().toList()
+            if (content.any { it.hasDebuggingLabel() }) continue
             if (content.none { it.hasLabel(::isWifiConfirmationMessage) }) continue
             recognized = true
             val confirmLabels = content.filter { it.isEnabled && it.hasLabel(::isWifiConfirmationAction) }
@@ -348,19 +350,9 @@ class HotspotAccessibilityService : AccessibilityService() {
             .firstOrNull { it.isVisibleToUser && it.isEnabled && it.hasClickAction() }
         if (clickTarget?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return true
 
-        // Fall back to a tap only when the identified button is in the foreground window.
-        val bounds = Rect().also(confirm::getBoundsInScreen)
-        val x = bounds.centerX()
-        val y = bounds.centerY()
-        if (bounds.isEmpty || Rect().also(cancel::getBoundsInScreen).contains(x, y)) return false
-        val currentWindows = windows
-        val window = currentWindows.firstOrNull { it.id == dialog.windowId } ?: return false
-        if (!(window.isActive || window.isFocused) || !Rect().also(window::getBoundsInScreen).contains(x, y) ||
-            currentWindows.any { it.layer > window.layer && Rect().also(it::getBoundsInScreen).contains(x, y) }
-        ) return false
-        val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-        val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 80)).build()
-        return dispatchGesture(gesture, null, null)
+        // Never use a coordinate tap for confirmation: another system dialog could
+        // replace this window between validation and gesture dispatch.
+        return false
     }
 
     private fun AccessibilityNodeInfo.hasLabel(matches: (CharSequence?) -> Boolean): Boolean =
@@ -373,6 +365,16 @@ class HotspotAccessibilityService : AccessibilityService() {
     private fun AccessibilityNodeInfo.hasClickAction() = isClickable &&
         actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
 
+    private fun AccessibilityNodeInfo.hasDebuggingLabel(): Boolean =
+        isDebuggingLabel(text) || isDebuggingLabel(contentDescription) ||
+            isDebuggingLabel(viewIdResourceName)
+
+    private fun AccessibilityNodeInfo.isSafeHotspotControl(): Boolean =
+        visibleNodes().none { it.hasDebuggingLabel() } &&
+            visibleNodes().any {
+                it.resourceName() in HOTSPOT_IDS || it.text.hasHotspotLabel() || it.contentDescription.hasHotspotLabel()
+            }
+
     private fun hotspotTile(panel: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val matches = panel.visibleNodes().mapNotNull { node ->
             if (node.resourceName() !in HOTSPOT_IDS &&
@@ -384,7 +386,7 @@ class HotspotAccessibilityService : AccessibilityService() {
                 it.isVisibleToUser && it.isEnabled && it.hasClickAction() &&
                     (it.isCheckable || it.isLongClickable || it.resourceName() in HOTSPOT_IDS ||
                         it.className?.toString() in TILE_ROLES) &&
-                    !it.isUnavailable()
+                    !it.isUnavailable() && it.isSafeHotspotControl()
             }
         }.distinct().take(2).toList()
         return matches.singleOrNull()
@@ -490,6 +492,14 @@ internal fun reconcileQuickSettingsState(system: ApState, tile: ApState): ApStat
     system == ApState.UNKNOWN -> tile
     tile == ApState.UNKNOWN || system == tile -> system
     else -> ApState.UNKNOWN
+}
+
+internal fun isDebuggingLabel(text: CharSequence?): Boolean {
+    val value = text?.toString().orEmpty().lowercase(Locale.ROOT)
+        .filter { it.isLetterOrDigit() }
+    return listOf("usbdebug", "wirelessdebug", "adbdebug", "adbenabled", "adbwifi",
+        "usb偵錯", "usb除錯", "usb調試", "usb调试", "usbデバッグ",
+        "無線偵錯", "無線除錯", "無線調試", "无线调试", "ワイヤレスデバッグ").any { it in value }
 }
 
 private val dialogTextSeparators = Regex("[\\s\\p{Z}\\p{Pd}]+")
